@@ -63,8 +63,11 @@ export function useLogisticsTasks(user: any, filterParams: TaskFilterParams) {
 
     isRefresh ? setRefreshing(true) : setLoading(true);
     try {
+      // The API returns all logistics tasks for the Logistics Leader scope.
+      // Fauzan is granted the same read scope by his login username.
+      const hasFullDataAccess = user.nameUse?.trim().toLocaleLowerCase() === "fauzan";
       const params = new URLSearchParams({
-        department: user.department,
+        department: hasFullDataAccess ? "Logistics Leader" : user.department,
         page: String(page),
         pageSize: String(PAGE_SIZE),
       });
