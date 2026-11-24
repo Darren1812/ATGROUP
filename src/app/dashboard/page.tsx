@@ -39,6 +39,7 @@ export default function Dashboard() {
 
     // 👇 NEW
     allowedDepartments?: string[];
+    allowedNameUses?: string[];
   };
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -189,6 +190,7 @@ export default function Dashboard() {
       lightColor: "bg-violet-50",
       iconColor: "text-violet-600",
       category: "CORE SYSTEM",
+      allowedNameUses: ["Fauzan"],
       allowedDepartments: ["Software Engineer", "Logistics Leader", "Operations Director", "ATPLAN Admin Manager", "ATP Admin Manager", "ATPLAN Admin", "ATP Admin", "ATPLAN Staff", "Boss", "Operations Director"],
     },
     {
@@ -239,6 +241,7 @@ export default function Dashboard() {
 
   const filteredCards = cards.filter(card => {
     const userDept = user?.department ?? "";
+    const userNameUse = user?.nameUse?.trim().toLocaleLowerCase() ?? "";
 
     const inSection = activeSection === "all" ||
       (activeSection === "core" ? card.category === "CORE SYSTEM" : card.category !== "CORE SYSTEM");
@@ -246,7 +249,11 @@ export default function Dashboard() {
 
     // 🔐 Department restriction
     if (card.allowedDepartments && card.allowedDepartments.length > 0) {
-      if (!card.allowedDepartments.includes(userDept)) {
+      const departmentAllowed = card.allowedDepartments.includes(userDept);
+      const nameUseAllowed = card.allowedNameUses?.some(
+        (nameUse) => nameUse.trim().toLocaleLowerCase() === userNameUse
+      ) ?? false;
+      if (!departmentAllowed && !nameUseAllowed) {
         return false;
       }
     }
