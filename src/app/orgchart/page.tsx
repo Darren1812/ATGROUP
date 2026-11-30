@@ -17,6 +17,7 @@ type OrgPerson = {
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
 const CHART_WIDTH = 1600;
 const TILE_WIDTH = 230;
+const USER_PHOTO_SIZE = 135;
 const DEPARTMENT_SECTIONS = [
   { title: "Sales & Marketing", color: "#d7ebdc", aliases: /sales|marketing/i },
   { title: "Finance & Administration", color: "#d9d9ef", aliases: /finance|admin|accounting|human resource|\bhr\b/i },
@@ -256,12 +257,12 @@ export default function OrgChartPage() {
     const secondPhotoY = 380;
     const leadersEndY = secondPhotoY + 165 + 21 + 38;
     const directorSvg = director
-      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, 140, "group-director", "Group Director")
+      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director")
       : `<text x="${CHART_WIDTH / 2}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
     const connectors = `<path d="M ${CHART_WIDTH / 2} 345 V 365 H 350 M ${CHART_WIDTH / 2} 365 H 1220 M 350 365 V 375 M 800 365 V 375 M 1220 365 V 375" fill="none" stroke="#333" stroke-width="2"/>`;
     const roleSvg = leadershipRoles.map((role, roleIndex) => {
       const cards = role.people.length
-        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, 135, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
+        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
         : `<text x="${role.center}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
       return cards;
     }).join("");
@@ -287,12 +288,12 @@ export default function OrgChartPage() {
       return { svg: `${heading}${cards}`, height: 45 + rows * rowStep };
     };
     const firstY = 620;
-    const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, 155, "sales", 350);
-    const financeSvg = sectionSvg(finance, 990, firstY, 545, 3, 175, 155, "finance", 1220);
+    const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, USER_PHOTO_SIZE, "sales", 350);
+    const financeSvg = sectionSvg(finance, 990, firstY, 545, 3, 175, USER_PHOTO_SIZE, "finance", 1220);
     const secondY = firstY + Math.max(salesSvg.height, financeSvg.height, 185) + 30;
-    const logisticsSvg = sectionSvg(logistics, 55, secondY, 445, 3, 145, 135, "logistics");
-    const softwareSvg = sectionSvg(software, 520, secondY, 190, 1, 150, 135, "software");
-    const technicalSvg = sectionSvg(technical, 720, secondY, 880, 6, 145, 135, "technical");
+    const logisticsSvg = sectionSvg(logistics, 55, secondY, 445, 3, 145, USER_PHOTO_SIZE, "logistics");
+    const softwareSvg = sectionSvg(software, 520, secondY, 190, 1, 150, USER_PHOTO_SIZE, "software");
+    const technicalSvg = sectionSvg(technical, 720, secondY, 880, 6, 145, USER_PHOTO_SIZE, "technical");
     const contentHeight = Math.max(secondY + Math.max(logisticsSvg.height, softwareSvg.height, technicalSvg.height, 0) + 45, leadersEndY + 40);
     const topPadding = 42;
     const height = contentHeight + topPadding;
