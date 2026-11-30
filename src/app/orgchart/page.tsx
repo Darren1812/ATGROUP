@@ -234,17 +234,18 @@ export default function OrgChartPage() {
       people: people.filter((person) => !leadershipIds.has(person.id) && (section.title === "Software Engineer"
         ? SOFTWARE_ENGINEER_POSITION.test((person.position ?? "").trim().replace(/\s+/g, " "))
         : section.aliases.test(person.department ?? "")))
-        .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
+        .sort((a, b) => (a.nameUse ?? "").localeCompare(b.nameUse ?? "")),
     })).filter((section) => section.people.length > 0);
 
     const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string) => {
       const photoWidth = photoSize;
       const photoHeight = photoSize + 30;
       const photoX = (tileWidth - photoWidth) / 2;
-      const nameLines = wrapWords(person.name || "Unnamed", 24, 2);
+      const displayName = (person.nameUse?.trim() || "Unnamed").toLocaleUpperCase();
+      const nameLines = wrapWords(displayName, 24, 2);
       const photo = person.photo
         ? `<clipPath id="clip-${person.id}-${suffix}"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}"/></clipPath><image href="${person.photo}" x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" preserveAspectRatio="none" clip-path="url(#clip-${person.id}-${suffix})"/>`
-        : `<rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/><text x="${tileWidth / 2}" y="${photoHeight / 2 + 13}" text-anchor="middle" font-size="36" font-weight="700" fill="#555" font-family="Arial, sans-serif">${escapeXml((person.name || "?").trim().charAt(0).toUpperCase())}</text>`;
+        : `<rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/><text x="${tileWidth / 2}" y="${photoHeight / 2 + 13}" text-anchor="middle" font-size="36" font-weight="700" fill="#555" font-family="Arial, sans-serif">${escapeXml(displayName.trim().charAt(0).toUpperCase() || "?")}</text>`;
       const nameY = photoHeight + 21;
       const name = nameLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + index * 19}" text-anchor="middle" font-size="15" font-weight="700" fill="#172554" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
       const positionLines = displayPosition ? wrapWords(displayPosition, Math.max(14, Math.floor(tileWidth / 8)), 2) : [];
