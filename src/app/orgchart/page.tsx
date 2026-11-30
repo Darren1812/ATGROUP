@@ -29,6 +29,7 @@ const DEPARTMENT_SECTIONS = [
 const FIRST_TWO_LEVEL_POSITIONS = /(group\s+director|operations?\s+director|finance\s+manager|(administrative|admin)\s+manager)/i;
 const FIRST_TWO_LEVEL_NAMES = /(cheong\s+yan\s+kiet|boon\s+yee\s+kuan|phang\s+yee\s+woon|wong\s+mei\s+jean)/i;
 const SOFTWARE_ENGINEER_POSITION = /software\s+engineer/i;
+const FINANCE_ADMIN_POSITIONS = /^(administrative\s+(executive|assistant)|assistant\s+administrative\s+executive)$/i;
 
 function departmentSection(department = "", position = "") {
   if (SOFTWARE_ENGINEER_POSITION.test(position.trim().replace(/\s+/g, " "))) return "Software Engineer";
@@ -231,9 +232,17 @@ export default function OrgChartPage() {
     const leadershipIds = new Set([director, ...leadershipRoles.flatMap((role) => role.people)].filter((person): person is OrgPerson => Boolean(person)).map((person) => person.id));
     const departments = DEPARTMENT_SECTIONS.map((section) => ({
       ...section,
-      people: people.filter((person) => !leadershipIds.has(person.id) && (section.title === "Software Engineer"
-        ? SOFTWARE_ENGINEER_POSITION.test((person.position ?? "").trim().replace(/\s+/g, " "))
-        : section.aliases.test(person.department ?? "")))
+      people: people.filter((person) => {
+        if (leadershipIds.has(person.id)) return false;
+        const position = (person.position ?? "").trim().replace(/\s+/g, " ");
+        const displayName = (person.nameUse ?? "").trim();
+        if (section.title === "Sales & Marketing" && /^marketing$/i.test(displayName)) return false;
+        if (section.title === "Software Engineer") return SOFTWARE_ENGINEER_POSITION.test(position);
+        if (section.title === "Finance & Administration") {
+          return section.aliases.test(person.department ?? "") && FINANCE_ADMIN_POSITIONS.test(position);
+        }
+        return section.aliases.test(person.department ?? "");
+      })
         .sort((a, b) => (a.nameUse ?? "").localeCompare(b.nameUse ?? "")),
     })).filter((section) => section.people.length > 0);
 
