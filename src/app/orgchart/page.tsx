@@ -24,7 +24,7 @@ const DEPARTMENT_SECTIONS = [
   { title: "Finance & Administration", color: "#d9d9ef", aliases: /finance|admin|accounting|human resource|\bhr\b/i },
   { title: "Logistics", color: "#f1d8d4", aliases: /logistics/i },
   { title: "Software Engineer", color: "#eee9c2", aliases: /software/i },
-  { title: "Technician", color: "#d2e8ed", aliases: /technician/i },
+  { title: "Technical & Engineering", color: "#d2e8ed", aliases: /technician/i },
 ];
 
 const FIRST_TWO_LEVEL_POSITIONS = /(group\s+director|operations?\s+director|finance\s+manager|(administrative|admin)\s+manager)/i;
@@ -35,7 +35,7 @@ const DISPLAY_ORDER: Record<string, string[]> = {
   "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "IQLIAH", "HANNAH", "HUSNA", "LILY", "AINA", "HUSNI", "SIM", "MICHAEL", "KEITH", "IKHWAN"],
   "Finance & Administration": ["MELISA", "ATIKAH", "ZATI", "ZIRA", "AQILAH", "SITI"],
   Logistics: ["DARWIN", "NAHFIZ", "AKMAL"],
-  Technician: ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI"],
+  "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI"],
 };
 
 function departmentSection(department = "", position = "") {
@@ -264,7 +264,7 @@ export default function OrgChartPage() {
       }),
     })).filter((section) => section.people.length > 0);
 
-    const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string, singleLinePosition = false) => {
+    const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string) => {
       const photoWidth = photoSize;
       const photoHeight = photoSize + 30;
       const photoX = (tileWidth - photoWidth) / 2;
@@ -275,11 +275,8 @@ export default function OrgChartPage() {
         : `<rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/><text x="${tileWidth / 2}" y="${photoHeight / 2 + 13}" text-anchor="middle" font-size="36" font-weight="700" fill="#555" font-family="Arial, sans-serif">${escapeXml(displayName.trim().charAt(0).toUpperCase() || "?")}</text>`;
       const nameY = photoHeight + 21;
       const name = nameLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + index * 19}" text-anchor="middle" font-size="15" font-weight="700" fill="#172554" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
-      const positionLines = displayPosition
-        ? singleLinePosition
-          ? [displayPosition.trim().toLocaleUpperCase()]
-          : wrapWords(displayPosition.trim().toLocaleUpperCase(), Math.max(10, Math.floor(tileWidth / 12)), 2)
-        : [];
+      const positionMaxChars = tileWidth >= 200 ? 24 : Math.max(10, Math.floor(tileWidth / 12));
+      const positionLines = displayPosition ? wrapWords(displayPosition.trim().toLocaleUpperCase(), positionMaxChars, 2) : [];
       const position = positionLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + nameLines.length * 19 + 3 + index * 19}" text-anchor="middle" font-size="16" font-weight="700" fill="#3730a3" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
       return `<g transform="translate(${x} ${y})"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/>${photo}${name}${position}</g>`;
     };
@@ -289,12 +286,12 @@ export default function OrgChartPage() {
     const secondPhotoY = 380;
     const leadersEndY = secondPhotoY + 165 + 21 + 38;
     const directorSvg = director
-      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director", true)
+      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director")
       : `<text x="${CHART_WIDTH / 2}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
     const connectors = `<path d="M ${CHART_WIDTH / 2} 345 V 365 H 350 M ${CHART_WIDTH / 2} 365 H ${ADMIN_CENTER} M 350 365 V 375 M 800 365 V 375 M ${ADMIN_CENTER} 365 V 375" fill="none" stroke="#333" stroke-width="2"/>`;
     const roleSvg = leadershipRoles.map((role, roleIndex) => {
       const cards = role.people.length
-        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase(), true)).join("")
+        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
         : `<text x="${role.center}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
       return cards;
     }).join("");
@@ -302,7 +299,7 @@ export default function OrgChartPage() {
     const finance = departments.find((section) => section.title === "Finance & Administration");
     const logistics = departments.find((section) => section.title === "Logistics");
     const software = departments.find((section) => section.title === "Software Engineer");
-    const technical = departments.find((section) => section.title === "Technician");
+    const technical = departments.find((section) => section.title === "Technical & Engineering");
     const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false) => {
       if (!section?.people.length) return { svg: "", height: 0 };
       const memberGap = 1; // Horizontal space between members in each department.
