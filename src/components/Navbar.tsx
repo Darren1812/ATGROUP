@@ -27,6 +27,7 @@ export default function Navbar({
   const addToast = useToast();
   const { user, logout: authLogout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const canViewUserManagement = user?.name === "Darren Wong" || ["Software Engineer", "Marketing (JB)"].includes(user?.department ?? "");
 
   const noNavbarRoutes = ['/', '/'];
   if (noNavbarRoutes.includes(pathname)) return null;
@@ -108,9 +109,9 @@ export default function Navbar({
           <button onClick={() => router.push("/forecast")} title={sidebarCollapsed ? "Forecast engine" : undefined} className={`flex w-full items-center gap-3 rounded-xl py-3 text-left text-sm text-white/70 transition hover:bg-white/10 hover:text-white ${sidebarCollapsed ? "justify-center px-2" : "px-3.5"}`}>
             <TrendingUp size={17} />{!sidebarCollapsed && <span>Forecast engine</span>}
           </button>
-          {user?.name === "Darren Wong" && (
-            <button onClick={() => router.push("/Usermanagement")} title={sidebarCollapsed ? "Admin portal" : undefined} className={`flex w-full items-center gap-3 rounded-xl py-3 text-left text-sm text-white/70 transition hover:bg-white/10 hover:text-white ${sidebarCollapsed ? "justify-center px-2" : "px-3.5"}`}>
-              <Users size={17} />{!sidebarCollapsed && <span>Admin portal</span>}
+          {canViewUserManagement && (
+          <button onClick={() => router.push("/Usermanagement")} title={sidebarCollapsed ? "User directory" : undefined} className={`flex w-full items-center gap-3 rounded-xl py-3 text-left text-sm text-white/70 transition hover:bg-white/10 hover:text-white ${sidebarCollapsed ? "justify-center px-2" : "px-3.5"}`}>
+              <Users size={17} />{!sidebarCollapsed && <span>User directory</span>}
             </button>
           )}
         </div>
@@ -146,7 +147,7 @@ export default function Navbar({
             <div className="space-y-1.5">{renderLinks()}</div>
             <div className="mt-5 space-y-1.5 border-t border-white/10 pt-4">
               <button onClick={() => { setMobileMenuOpen(false); router.push("/forecast"); }} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm text-white/70 hover:bg-white/10"><TrendingUp size={17} />Forecast engine</button>
-              {user?.name === "Darren Wong" && <button onClick={() => { setMobileMenuOpen(false); router.push("/Usermanagement"); }} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm text-white/70 hover:bg-white/10"><Users size={17} />Admin portal</button>}
+              {canViewUserManagement && <button onClick={() => { setMobileMenuOpen(false); router.push("/Usermanagement"); }} className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left text-sm text-white/70 hover:bg-white/10"><Users size={17} />User directory</button>}
             </div>
             <div className="mt-auto flex items-center gap-3 border-t border-white/10 pt-4">
               <ProfileAvatar userId={user?.id} name={user?.name || "User"} className="h-9 w-9" />

@@ -145,7 +145,7 @@ export function Select({ label, value, onChange, options }: { label: string; val
    ============================================================ */
 
 const MARKETING_PERSONS = ['Khloe', 'Sonia', 'Syafiqah', 'Liah'];
-const SALES_PERSONS = ['Husni', 'Husna', 'Hannah', 'Ikhwan'];
+const SALES_PERSONS = ['Husni', 'Husna', 'Hannah', 'Aina', 'Ikhwan'];
 const COMPANY_OPTIONS = ['ATP', 'ASN', 'ARENA', 'SKY'];
 const BRAND_OPTIONS = ['KM', 'Canon'];
 

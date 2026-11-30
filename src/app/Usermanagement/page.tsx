@@ -122,6 +122,7 @@ export default function OnlineUsersTable() {
   const addToast = useToast();
   const { user: currentUser } = useAuth();
   const isManagementAdmin = currentUser?.name === "Darren Wong";
+  const canViewUserManagement = isManagementAdmin || ["Software Engineer", "Marketing (JB)"].includes(currentUser?.department ?? "");
 
   const [users, setUsers] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(false);
@@ -152,7 +153,7 @@ export default function OnlineUsersTable() {
   }, [previewUser]);
 
   const fetchUsers = useCallback(async () => {
-    if (!isManagementAdmin) return;
+    if (!canViewUserManagement) return;
     setLoading(true);
     setUsersError(null);
     try {
@@ -179,7 +180,7 @@ export default function OnlineUsersTable() {
     } finally {
       setLoading(false);
     }
-  }, [isManagementAdmin]);
+  }, [canViewUserManagement]);
 
   useEffect(() => {
     void fetchUsers();
@@ -212,6 +213,7 @@ export default function OnlineUsersTable() {
 
   // Create User
   const addUser = async () => {
+    if (!isManagementAdmin) return;
     if (!newUser.name || !newUser.password) {
       addToast("Full Name and Password are required", "error");
       return;
@@ -245,6 +247,7 @@ export default function OnlineUsersTable() {
 
   // Update User
   const updateUser = async () => {
+    if (!isManagementAdmin) return;
     if (!selectedUser) return;
 
     try {
@@ -273,6 +276,7 @@ export default function OnlineUsersTable() {
 
   // Delete User
   const deleteUser = async (id: number) => {
+    if (!isManagementAdmin) return;
     if (!confirm("Are you sure you want to delete this account?")) return;
 
     try {
@@ -297,6 +301,7 @@ export default function OnlineUsersTable() {
   };
 
   const uploadProfilePhoto = async (file?: File) => {
+    if (!isManagementAdmin) return;
     if (!file || !selectedUser) return;
     const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!allowedTypes.includes(file.type)) {
@@ -334,14 +339,14 @@ export default function OnlineUsersTable() {
     return ROLE_BADGES[role || ""] || ROLE_BADGES.Default;
   };
 
-  if (!isManagementAdmin) {
+  if (!canViewUserManagement) {
     return (
       <ProtectedRoute>
         <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
           <div className="rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
             <Shield className="mx-auto mb-3 text-slate-400" size={28} />
             <h1 className="font-bold text-slate-800">Access restricted</h1>
-            <p className="mt-1 text-sm text-slate-500">Only an authorized administrator can manage users.</p>
+            <p className="mt-1 text-sm text-slate-500">Your account does not have access to the user directory.</p>
           </div>
         </div>
       </ProtectedRoute>
@@ -386,7 +391,7 @@ export default function OnlineUsersTable() {
                 <span>Reload</span>
               </button>
 
-              <button
+              {isManagementAdmin && <button
                 onClick={() => {
                   setNewUser(initialUserState);
                   setShowAddModal(true);
@@ -395,7 +400,7 @@ export default function OnlineUsersTable() {
               >
                 <UserPlus size={15} />
                 <span>New User Account</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>
@@ -535,7 +540,7 @@ export default function OnlineUsersTable() {
                     <th className='py-3 px-4 border-b border-slate-700'>Role</th>
                     <th className='py-3 px-4 border-b border-slate-700'>Approval Authority</th>
                     <th className='py-3 px-4 border-b border-slate-700'>Contact</th>
-                    <th className='py-3 px-4 border-b border-slate-700 text-right'>Action</th>
+                    {isManagementAdmin && <th className='py-3 px-4 border-b border-slate-700 text-right'>Action</th>}
                   </tr>
                 </thead>
                 <tbody className='divide-y divide-slate-100 text-xs font-medium text-slate-700'>
@@ -642,7 +647,7 @@ export default function OnlineUsersTable() {
                         </td>
 
                         {/* Actions */}
-                        <td className='py-3 px-4 text-right whitespace-nowrap'>
+                        {isManagementAdmin && <td className='py-3 px-4 text-right whitespace-nowrap'>
                           <div className='flex items-center justify-end gap-1'>
                             <button
                               onClick={() => {
@@ -662,7 +667,7 @@ export default function OnlineUsersTable() {
                               <Trash2 size={14} />
                             </button>
                           </div>
-                        </td>
+                        </td>}
                       </tr>
                     );
                   })}
@@ -750,7 +755,7 @@ export default function OnlineUsersTable() {
                   </div>
 
                   {/* Footer Actions */}
-                  <div className='pt-3 mt-3 border-t border-slate-100 flex gap-2 justify-end'>
+                  {isManagementAdmin && <div className='pt-3 mt-3 border-t border-slate-100 flex gap-2 justify-end'>
                     <button
                       onClick={() => {
                         setSelectedUser(user);
@@ -767,7 +772,7 @@ export default function OnlineUsersTable() {
                     >
                       <Trash2 size={12} />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               );
             })}
@@ -776,7 +781,7 @@ export default function OnlineUsersTable() {
       </main>
 
       {/* CREATE USER MODAL */}
-      {showAddModal && (
+      {isManagementAdmin && showAddModal && (
         <div className='fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4'>
           <div className='bg-white rounded-xl w-full max-w-3xl shadow-2xl overflow-hidden border border-slate-200'>
             {/* Modal Top Bar */}
@@ -1006,7 +1011,7 @@ export default function OnlineUsersTable() {
       )}
 
       {/* EDIT USER MODAL */}
-      {showEditModal && selectedUser && (
+      {isManagementAdmin && showEditModal && selectedUser && (
         <div className='fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-4'>
           <div className='bg-white rounded-xl w-full max-w-3xl shadow-2xl overflow-hidden border border-slate-200'>
             {/* Modal Top Bar */}

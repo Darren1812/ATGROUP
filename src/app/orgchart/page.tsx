@@ -1,0 +1,350 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import JSZip from "jszip";
+import { FileImage, FileText, Network, Presentation, RefreshCw, Users } from "lucide-react";
+import ProtectedRoute from "@/components/ProtectedRoute";
+
+type OrgPerson = {
+  id: number;
+  name: string;
+  nameUse?: string;
+  department?: string;
+  position?: string;
+  photo?: string;
+};
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL;
+const CHART_WIDTH = 1600;
+const TILE_WIDTH = 230;
+const DEPARTMENT_SECTIONS = [
+  { title: "Sales & Marketing", color: "#d7ebdc", aliases: /sales|marketing/i },
+  { title: "Finance & Administration", color: "#d9d9ef", aliases: /finance|admin|accounting|human resource|\bhr\b/i },
+  { title: "Logistics", color: "#f1d8d4", aliases: /logistics/i },
+  { title: "Software Engineering", color: "#eee9c2", aliases: /software/i },
+  { title: "Technical & Engineering", color: "#d2e8ed", aliases: /technical|engineer|technician/i },
+];
+
+const FIRST_TWO_LEVEL_POSITIONS = /(group\s+director|operations?\s+director|finance\s+manager|(administrative|admin)\s+manager)/i;
+const FIRST_TWO_LEVEL_NAMES = /(cheong\s+yan\s+kiet|boon\s+yee\s+kuan|phang\s+yee\s+woon|wong\s+mei\s+jean)/i;
+
+function departmentSection(department = "") {
+  return DEPARTMENT_SECTIONS.find((section) => section.aliases.test(department))?.title ?? null;
+}
+
+function wrapWords(value: string, maxChars: number, maxLines = 2) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxChars && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = `${lines[maxLines - 1].replace(/[.…]+$/, "")}…`;
+  }
+  return lines.length ? lines : ["Not set"];
+}
+
+function escapeXml(value: string) {
+  const replacements: Record<string, string> = {
+    "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;",
+  };
+  return value.replace(/[<>&'\"]/g, (character) => replacements[character]);
+}
+
+function toBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read profile photo."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function loadChartImage(svg: SVGSVGElement) {
+  const markup = new XMLSerializer().serializeToString(svg);
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("Could not render the organization chart."));
+  });
+  const viewBox = svg.viewBox.baseVal;
+  const scale = 2;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(viewBox.width * scale);
+  canvas.height = Math.ceil(viewBox.height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Image export is unavailable in this browser.");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function canvasPng(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Could not create the PNG file.")), "image/png");
+  });
+}
+
+function makePdf(jpegDataUrl: string, pixelWidth: number, pixelHeight: number) {
+  const base64 = jpegDataUrl.split(",")[1];
+  const imageBytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+  const landscape = pixelWidth / pixelHeight > 1;
+  const pageWidth = landscape ? 1191 : 842;
+  const pageHeight = landscape ? 842 : 1191;
+  const ratio = Math.min(pageWidth / pixelWidth, pageHeight / pixelHeight);
+  const drawWidth = pixelWidth * ratio;
+  const drawHeight = pixelHeight * ratio;
+  const offsetX = (pageWidth - drawWidth) / 2;
+  const offsetY = (pageHeight - drawHeight) / 2;
+  const content = `q\n${drawWidth.toFixed(2)} 0 0 ${drawHeight.toFixed(2)} ${offsetX.toFixed(2)} ${offsetY.toFixed(2)} cm\n/Im0 Do\nQ`;
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const offsets: number[] = [0];
+  let byteLength = 0;
+  const append = (bytes: Uint8Array) => { chunks.push(bytes); byteLength += bytes.length; };
+  const addObject = (id: number, body: Uint8Array) => {
+    offsets[id] = byteLength;
+    append(encoder.encode(`${id} 0 obj\n`));
+    append(body);
+    append(encoder.encode("\nendobj\n"));
+  };
+  append(encoder.encode("%PDF-1.4\n%âãÏÓ\n"));
+  addObject(1, encoder.encode("<< /Type /Catalog /Pages 2 0 R >>"));
+  addObject(2, encoder.encode("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"));
+  addObject(3, encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`));
+  append(encoder.encode("4 0 obj\n"));
+  offsets[4] = byteLength - encoder.encode("4 0 obj\n").length;
+  append(encoder.encode(`<< /Type /XObject /Subtype /Image /Width ${pixelWidth} /Height ${pixelHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imageBytes.length} >>\nstream\n`));
+  append(imageBytes);
+  append(encoder.encode("\nendstream\nendobj\n"));
+  addObject(5, encoder.encode(`<< /Length ${encoder.encode(content).length} >>\nstream\n${content}\nendstream`));
+  const xrefOffset = byteLength;
+  append(encoder.encode(`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`));
+  const pdfBytes = new Uint8Array(byteLength);
+  let cursor = 0;
+  for (const chunk of chunks) {
+    pdfBytes.set(chunk, cursor);
+    cursor += chunk.length;
+  }
+  return new Blob([pdfBytes.buffer], { type: "application/pdf" });
+}
+
+async function makePowerPoint(png: Blob, pixelWidth: number, pixelHeight: number) {
+  const zip = new JSZip();
+  const cx = 9144000;
+  const cy = Math.round(cx * pixelHeight / pixelWidth);
+  const pngBytes = await png.arrayBuffer();
+  const xml = (value: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${value}`;
+
+  zip.file("[Content_Types].xml", xml(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>`));
+  zip.folder("_rels")!.file(".rels", xml(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>`));
+  zip.folder("ppt")!.file("presentation.xml", xml(`<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="${cx}" cy="${cy}" type="custom"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`));
+  zip.folder("ppt")!.folder("_rels")!.file("presentation.xml.rels", xml(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>`));
+  zip.folder("ppt")!.folder("slides")!.file("slide1.xml", xml(`<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:pic><p:nvPicPr><p:cNvPr id="2" name="Organization chart"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`));
+  zip.folder("ppt")!.folder("slides")!.folder("_rels")!.file("slide1.xml.rels", xml(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/orgchart.png"/></Relationships>`));
+  zip.folder("ppt")!.folder("media")!.file("orgchart.png", pngBytes);
+  const groupTree = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`;
+  zip.folder("ppt")!.folder("slideLayouts")!.file("slideLayout1.xml", xml(`<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>${groupTree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`));
+  zip.folder("ppt")!.folder("slideLayouts")!.folder("_rels")!.file("slideLayout1.xml.rels", xml(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`));
+  zip.folder("ppt")!.folder("slideMasters")!.file("slideMaster1.xml", xml(`<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree>${groupTree}</p:spTree></p:cSld><p:clrMap accent1="4F46E5" accent2="0F172A" accent3="D7EBDC" accent4="D9D9EF" accent5="F1D8D4" accent6="EEE9C2" bg1="lt1" bg2="lt2" tx1="dk1" tx2="dk2" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="1" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>`));
+  zip.folder("ppt")!.folder("slideMasters")!.folder("_rels")!.file("slideMaster1.xml.rels", xml(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`));
+  zip.folder("ppt")!.folder("theme")!.file("theme1.xml", xml(`<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="AT Group"><a:themeElements><a:clrScheme name="AT Group"><a:dk1><a:srgbClr val="172554"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="334155"/></a:dk2><a:lt2><a:srgbClr val="F8FAFC"/></a:lt2><a:accent1><a:srgbClr val="4F46E5"/></a:accent1><a:accent2><a:srgbClr val="0F172A"/></a:accent2><a:accent3><a:srgbClr val="D7EBDC"/></a:accent3><a:accent4><a:srgbClr val="D9D9EF"/></a:accent4><a:accent5><a:srgbClr val="F1D8D4"/></a:accent5><a:accent6><a:srgbClr val="EEE9C2"/></a:accent6><a:hlink><a:srgbClr val="0000FF"/></a:hlink><a:folHlink><a:srgbClr val="800080"/></a:folHlink></a:clrScheme><a:fontScheme name="Arial"><a:majorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface="Arial"/><a:cs typeface="Arial"/></a:minorFont></a:fontScheme><a:fmtScheme name="Simple"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:lumMod val="95000"/></a:schemeClr></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:lumMod val="90000"/></a:schemeClr></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:lumMod val="95000"/></a:schemeClr></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:lumMod val="90000"/></a:schemeClr></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`));
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
+}
+
+export default function OrgChartPage() {
+  const [people, setPeople] = useState<OrgPerson[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [exporting, setExporting] = useState("");
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  const fetchPeople = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/Account/org-chart`, { credentials: "include" });
+      if (!response.ok) throw new Error(response.status === 401 ? "Please sign in to view the organization chart." : `Could not load people (HTTP ${response.status}).`);
+      const payload = await response.json();
+      const records: OrgPerson[] = Array.isArray(payload.users) ? payload.users : [];
+      const chartPeople = records.filter((person) =>
+        FIRST_TWO_LEVEL_POSITIONS.test((person.position ?? "").trim().replace(/\s+/g, " ")) ||
+        FIRST_TWO_LEVEL_NAMES.test(person.name ?? "") ||
+        departmentSection(person.department ?? "") !== null
+      );
+      const withPhotos = await Promise.all(chartPeople.map(async (person) => {
+        try {
+          const photo = await fetch(`${API_BASE}/api/ProfilePhotos/${person.id}`, { credentials: "include" });
+          if (photo.ok && photo.status !== 204) return { ...person, photo: await toBase64(await photo.blob()) };
+        } catch { /* initials are used if a photo is missing */ }
+        return person;
+      }));
+      setPeople(withPhotos);
+    } catch (fetchError) {
+      setError(fetchError instanceof Error ? fetchError.message : "Could not load the organization chart.");
+      setPeople([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void fetchPeople(); }, [fetchPeople]);
+
+  const chart = useMemo(() => {
+    const matches = (person: OrgPerson, pattern: RegExp) => pattern.test((person.position ?? "").trim().replace(/\s+/g, " "));
+    const named = (pattern: RegExp) => people.find((person) => pattern.test(person.name ?? "")) ?? null;
+    const director = people.find((person) => matches(person, /group\s+director/i)) ?? named(/cheong\s+yan\s+kiet/i);
+    const leadershipRoles = [
+      { title: "Operation Director", match: /operations?\s+director/i, nameFallback: /boon\s+yee\s+kuan/i, center: 350 },
+      { title: "Finance Manager", match: /finance\s+manager/i, nameFallback: /phang\s+ye(?:e)?\s+woon/i, center: 800 },
+      { title: "Administrative Manager", match: /(administrative|admin)\s+manager/i, nameFallback: /wong\s+mei\s+jean/i, center: 1250 },
+    ].map((role) => {
+      const person = people.find((candidate) => matches(candidate, role.match)) ?? named(role.nameFallback);
+      return { ...role, people: person ? [person] : [] };
+    });
+    const leadershipIds = new Set([director, ...leadershipRoles.flatMap((role) => role.people)].filter((person): person is OrgPerson => Boolean(person)).map((person) => person.id));
+    const departments = DEPARTMENT_SECTIONS.map((section) => ({
+      ...section,
+      people: people.filter((person) => !leadershipIds.has(person.id) && section.aliases.test(person.department ?? ""))
+        .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
+    })).filter((section) => section.people.length > 0);
+
+    const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string) => {
+      const photoWidth = photoSize;
+      const photoHeight = photoSize + 30;
+      const photoX = (tileWidth - photoWidth) / 2;
+      const nameLines = wrapWords(person.name || "Unnamed", 24, 2);
+      const photo = person.photo
+        ? `<clipPath id="clip-${person.id}-${suffix}"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}"/></clipPath><image href="${person.photo}" x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" preserveAspectRatio="none" clip-path="url(#clip-${person.id}-${suffix})"/>`
+        : `<rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/><text x="${tileWidth / 2}" y="${photoHeight / 2 + 13}" text-anchor="middle" font-size="36" font-weight="700" fill="#555" font-family="Arial, sans-serif">${escapeXml((person.name || "?").trim().charAt(0).toUpperCase())}</text>`;
+      const nameY = photoHeight + 21;
+      const name = nameLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + index * 19}" text-anchor="middle" font-size="15" font-weight="700" fill="#172554" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
+      const positionLines = displayPosition ? wrapWords(displayPosition, Math.max(14, Math.floor(tileWidth / 8)), 2) : [];
+      const position = positionLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + nameLines.length * 19 + 3 + index * 16}" text-anchor="middle" font-size="13" font-weight="700" fill="#3730a3" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
+      return `<g transform="translate(${x} ${y})"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/>${photo}${name}${position}</g>`;
+    };
+
+    const heading = `<path d="M 20 18 V 78" stroke="#ef1b13" stroke-width="16"/><text x="46" y="57" font-size="48" font-weight="700" fill="#e62118" font-family="Georgia, serif">MEET OUR TEAM</text><text x="48" y="88" font-size="22" fill="#d5221b" font-family="Arial, sans-serif">Meet the people who built the company’s success</text>`;
+    const topY = 110;
+    const secondPhotoY = 380;
+    const leadersEndY = secondPhotoY + 165 + 21 + 38;
+    const directorSvg = director
+      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, 140, "group-director", "Group Director")
+      : `<text x="${CHART_WIDTH / 2}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
+    const connectors = `<path d="M ${CHART_WIDTH / 2} 345 V 365 H 350 M ${CHART_WIDTH / 2} 365 H 1250 M 350 365 V 375 M 800 365 V 375 M 1250 365 V 375" fill="none" stroke="#333" stroke-width="2"/>`;
+    const roleSvg = leadershipRoles.map((role, roleIndex) => {
+      const cards = role.people.length
+        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, 135, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
+        : `<text x="${role.center}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
+      return cards;
+    }).join("");
+    const sales = departments.find((section) => section.title === "Sales & Marketing");
+    const finance = departments.find((section) => section.title === "Finance & Administration");
+    const logistics = departments.find((section) => section.title === "Logistics");
+    const software = departments.find((section) => section.title === "Software Engineering");
+    const technical = departments.find((section) => section.title === "Technical & Engineering");
+    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string) => {
+      if (!section?.people.length) return { svg: "", height: 0 };
+      const gap = (width - columns * tileWidth) / Math.max(1, columns - 1);
+      const rows = Math.ceil(section.people.length / columns);
+      const titleY = y + 22;
+      const heading = `<path d="M ${x} ${titleY + 8} H ${x + width}" stroke="#444" stroke-width="1.5"/><rect x="${x}" y="${titleY - 12}" width="${width}" height="26" fill="#fff"/><text x="${x + width / 2}" y="${titleY + 8}" text-anchor="middle" font-size="18" font-weight="700" fill="#35358b" font-family="Arial, sans-serif">${escapeXml(section.title.toUpperCase())}</text>`;
+      const rowStep = Math.max(210, photoSize + 120);
+      const cards = section.people.map((person, index) => {
+        const cardX = x + (index % columns) * (tileWidth + gap);
+        const cardY = y + 45 + Math.floor(index / columns) * rowStep;
+        return renderPerson(person, cardX, cardY, tileWidth, photoSize, `${suffix}-${index}`, person.position || "");
+      }).join("");
+      return { svg: `${heading}${cards}`, height: 45 + rows * rowStep };
+    };
+    const firstY = 640;
+    const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, 155, "sales");
+    const financeSvg = sectionSvg(finance, 1000, firstY, 545, 3, 175, 155, "finance");
+    const secondY = firstY + Math.max(salesSvg.height, financeSvg.height, 185) + 30;
+    const logisticsSvg = sectionSvg(logistics, 55, secondY, 390, 3, 120, 105, "logistics");
+    const softwareSvg = sectionSvg(software, 475, secondY, 190, 1, 150, 135, "software");
+    const technicalSvg = sectionSvg(technical, 695, secondY, 850, 6, 135, 120, "technical");
+    const contentHeight = Math.max(secondY + Math.max(logisticsSvg.height, softwareSvg.height, technicalSvg.height, 0) + 45, leadersEndY + 40);
+    const topPadding = 42;
+    const height = contentHeight + topPadding;
+    const salesCenter = 55 + 900 / 2;
+    const financeCenter = 1000 + 545 / 2;
+    const departmentHeaderTop = firstY + 10;
+    const departmentConnectors = `<path d="M 350 ${leadersEndY + 4} V 620 H ${salesCenter} V ${departmentHeaderTop} M 1250 ${leadersEndY + 4} V 620 H ${financeCenter} V ${departmentHeaderTop}" fill="none" stroke="#333" stroke-width="1.5"/>`;
+    const departmentSvg = `${salesSvg.svg}${financeSvg.svg}${logisticsSvg.svg}${softwareSvg.svg}${technicalSvg.svg}`;
+    return { width: CHART_WIDTH, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${CHART_WIDTH}" height="${height}" viewBox="0 0 ${CHART_WIDTH} ${height}"><rect width="100%" height="100%" fill="#fff"/><g transform="translate(0 ${topPadding})">${heading}${directorSvg}${connectors}${roleSvg}${departmentConnectors}${departmentSvg}</g></svg>` };
+  }, [people]);
+
+  const exportChart = async (format: "png" | "pdf" | "pptx") => {
+    if (!svgRef.current) return;
+    setExporting(format);
+    try {
+      const canvas = await loadChartImage(svgRef.current);
+      if (format === "png") {
+        saveBlob(await canvasPng(canvas), "AT_Group_Organization_Chart.png");
+      } else if (format === "pdf") {
+        saveBlob(makePdf(canvas.toDataURL("image/jpeg", 0.98), canvas.width, canvas.height), "AT_Group_Organization_Chart.pdf");
+      } else {
+        const png = await canvasPng(canvas);
+        const file = await makePowerPoint(png, canvas.width, canvas.height);
+        saveBlob(file, "AT_Group_Organization_Chart.pptx");
+      }
+    } catch (exportError) {
+      window.alert(exportError instanceof Error ? exportError.message : "Could not export the chart.");
+    } finally {
+      setExporting("");
+    }
+  };
+
+  return (
+    <ProtectedRoute>
+      <main className="min-h-screen bg-slate-100 px-4 py-6 text-slate-800 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1600px] space-y-5">
+          <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600"><Network size={15}/> People & Structure</div>
+              <h1 className="mt-1 text-2xl font-bold text-slate-900">Organization Chart</h1>
+              <p className="mt-1 text-sm text-slate-500">Two leadership levels followed by the department teams.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => void fetchPeople()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? "animate-spin" : ""}/>Refresh</button>
+              <button onClick={() => void exportChart("png")} disabled={loading || !people.length || !!exporting} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"><FileImage size={15}/>{exporting === "png" ? "Creating image…" : "PNG"}</button>
+              <button onClick={() => void exportChart("pptx")} disabled={loading || !people.length || !!exporting} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"><Presentation size={15}/>{exporting === "pptx" ? "Creating PPT…" : "PowerPoint"}</button>
+              <button onClick={() => void exportChart("pdf")} disabled={loading || !people.length || !!exporting} className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:opacity-50"><FileText size={15}/>{exporting === "pdf" ? "Creating PDF…" : "PDF"}</button>
+            </div>
+          </header>
+
+          <div className="flex items-center gap-2 text-sm text-slate-500"><Users size={16}/>{people.length} people shown in the organization chart</div>
+          {loading ? <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-500">Loading organization chart…</div> : error ? <div className="rounded-xl border border-amber-200 bg-white p-8 text-center"><p className="font-semibold text-slate-800">Could not load the organization chart</p><p className="mt-2 text-sm text-slate-600">{error}</p><button onClick={() => void fetchPeople()} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></div> : !people.length ? <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-500">No staff records found.</div> : (
+            <div className="overflow-auto rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+              <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" width={chart.width} height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} className="block h-auto min-w-[1000px] w-full max-w-none" dangerouslySetInnerHTML={{ __html: chart.svg.replace(/^<svg[^>]*>|<\/svg>$/g, "") }} />
+            </div>
+          )}
+          <p className="text-xs text-slate-400">Chart data uses each user’s saved Job Position and Department. Exported files are static snapshots.</p>
+        </div>
+      </main>
+    </ProtectedRoute>
+  );
+}

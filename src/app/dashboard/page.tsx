@@ -17,6 +17,7 @@ import {
   Paperclip,
   Truck,
   Sparkles,
+  Network,
   LucideIcon,
 } from "lucide-react";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -92,6 +93,16 @@ export default function Dashboard() {
       iconColor: "text-blue-600",
       category: "CORE SYSTEM",
       allowedDepartments: ["Sales (Kelantan)", "Marketing (JB)", "Software Engineer", "Boss", "Operations Director"],
+    },
+    {
+      title: "ORGANIZATION CHART",
+      description: "View the team structure, roles and departments.",
+      route: "/orgchart",
+      icon: Network,
+      color: "from-indigo-500 to-violet-600",
+      lightColor: "bg-indigo-50",
+      iconColor: "text-indigo-600",
+      category: "CORE SYSTEM",
     },
     {
       title: "Archidex Database",
