@@ -146,8 +146,8 @@ export function Select({ label, value, onChange, options }: { label: string; val
 
 const MARKETING_PERSONS = ['Khloe', 'Sonia', 'Syafiqah', 'Liah'];
 const SALES_PERSONS = ['Husni', 'Husna', 'Hannah', 'Aina', 'Ikhwan'];
-const COMPANY_OPTIONS = ['ATP', 'ASN', 'ARENA', 'SKY'];
-const BRAND_OPTIONS = ['KM', 'Canon'];
+const COMPANY_OPTIONS = ['ATP', 'ASN', 'ARENA', 'SKY', 'GC', 'Others'];
+const BRAND_OPTIONS = ['KM', 'Canon', 'HP'];
 
 interface TenderFormRecord {
   id?: number;

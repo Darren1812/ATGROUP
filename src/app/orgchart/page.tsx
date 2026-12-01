@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
-import { FileImage, FileText, Network, Presentation, RefreshCw, Users } from "lucide-react";
+import { FileImage, FileText, Network, Presentation, RefreshCw, Users, Rows3, Columns3 } from "lucide-react";
 import ProtectedRoute from "@/components/ProtectedRoute";
 
 type OrgPerson = {
@@ -80,7 +80,7 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
-async function loadChartImage(svg: SVGSVGElement) {
+async function loadChartImage(svg: SVGSVGElement, a4Landscape = false) {
   const markup = new XMLSerializer().serializeToString(svg);
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
@@ -89,15 +89,21 @@ async function loadChartImage(svg: SVGSVGElement) {
     image.onerror = () => reject(new Error("Could not render the organization chart."));
   });
   const viewBox = svg.viewBox.baseVal;
-  const scale = 2;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(viewBox.width * scale);
-  canvas.height = Math.ceil(viewBox.height * scale);
+  canvas.width = a4Landscape ? 3508 : Math.ceil(viewBox.width * 2);
+  canvas.height = a4Landscape ? 2480 : Math.ceil(viewBox.height * 2);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image export is unavailable in this browser.");
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  if (a4Landscape) {
+    const scale = Math.min(canvas.width / viewBox.width, canvas.height / viewBox.height);
+    const drawWidth = viewBox.width * scale;
+    const drawHeight = viewBox.height * scale;
+    context.drawImage(image, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
+  } else {
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  }
   return canvas;
 }
 
@@ -164,8 +170,8 @@ function makePdf(jpegDataUrl: string, pixelWidth: number, pixelHeight: number) {
 
 async function makePowerPoint(png: Blob, pixelWidth: number, pixelHeight: number) {
   const zip = new JSZip();
-  const cx = 9144000;
-  const cy = Math.round(cx * pixelHeight / pixelWidth);
+  const cx = 10692000;
+  const cy = 7560000;
   const pngBytes = await png.arrayBuffer();
   const xml = (value: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${value}`;
 
@@ -190,6 +196,7 @@ export default function OrgChartPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState("");
+  const [orientation, setOrientation] = useState<"vertical" | "horizontal">("vertical");
   const svgRef = useRef<SVGSVGElement>(null);
 
   const fetchPeople = useCallback(async () => {
@@ -281,18 +288,26 @@ export default function OrgChartPage() {
       return `<g transform="translate(${x} ${y})"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/>${photo}${name}${position}</g>`;
     };
 
+    const isHorizontal = orientation === "horizontal";
+    const chartWidth = isHorizontal ? 2970 : CHART_WIDTH;
     const heading = `<path d="M 20 18 V 78" stroke="#ef1b13" stroke-width="16"/><text x="46" y="57" font-size="48" font-weight="700" fill="#e62118" font-family="Georgia, serif">MEET OUR TEAM</text><text x="48" y="88" font-size="22" fill="#d5221b" font-family="Arial, sans-serif">Meet the people who built the company’s success</text>`;
-    const topY = 110;
-    const secondPhotoY = 380;
+    const topY = isHorizontal ? 110 : 110;
+    const secondPhotoY = isHorizontal ? 370 : 380;
+    const leaderCenters = isHorizontal ? [650, 1485, 2320] : [350, 800, ADMIN_CENTER];
+    const directorCenter = chartWidth / 2;
+    const adminCenter = leaderCenters[2];
+    const leaderRailY = secondPhotoY - 15;
+    const topPhotoBottom = topY + USER_PHOTO_SIZE + 30;
+    const directorStemY = topPhotoBottom + 30;
     const leadersEndY = secondPhotoY + 165 + 21 + 38;
     const directorSvg = director
-      ? renderPerson(director, (CHART_WIDTH - TILE_WIDTH) / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director")
-      : `<text x="${CHART_WIDTH / 2}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
-    const connectors = `<path d="M ${CHART_WIDTH / 2} 345 V 365 H 350 M ${CHART_WIDTH / 2} 365 H ${ADMIN_CENTER} M 350 365 V 375 M 800 365 V 375 M ${ADMIN_CENTER} 365 V 375" fill="none" stroke="#333" stroke-width="2"/>`;
+      ? renderPerson(director, directorCenter - TILE_WIDTH / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director")
+      : `<text x="${directorCenter}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
+    const connectors = `<path d="M ${directorCenter} ${directorStemY} V ${leaderRailY} H ${leaderCenters[0]} M ${directorCenter} ${leaderRailY} H ${adminCenter} M ${leaderCenters[0]} ${leaderRailY} V ${secondPhotoY - 5} M ${leaderCenters[1]} ${leaderRailY} V ${secondPhotoY - 5} M ${adminCenter} ${leaderRailY} V ${secondPhotoY - 5}" fill="none" stroke="#333" stroke-width="2"/>`;
     const roleSvg = leadershipRoles.map((role, roleIndex) => {
       const cards = role.people.length
-        ? role.people.map((person, index) => renderPerson(person, role.center - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
-        : `<text x="${role.center}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
+        ? role.people.map((person, index) => renderPerson(person, leaderCenters[roleIndex] - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
+        : `<text x="${leaderCenters[roleIndex]}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
       return cards;
     }).join("");
     const sales = departments.find((section) => section.title === "Sales & Marketing");
@@ -300,7 +315,7 @@ export default function OrgChartPage() {
     const logistics = departments.find((section) => section.title === "Logistics");
     const software = departments.find((section) => section.title === "Software Engineer");
     const technical = departments.find((section) => section.title === "Technical & Engineering");
-    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false) => {
+    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false, rowStepOverride?: number) => {
       if (!section?.people.length) return { svg: "", height: 0 };
       const memberGap = 1; // Horizontal space between members in each department.
       const contentWidth = columns * tileWidth + (columns - 1) * memberGap;
@@ -308,7 +323,7 @@ export default function OrgChartPage() {
       const rows = Math.ceil(section.people.length / columns);
       const titleY = y + 22;
       const heading = `<path d="M ${x} ${titleY + 8} H ${x + width}" stroke="#444" stroke-width="1.5"/><rect x="${x}" y="${titleY - 12}" width="${width}" height="26" fill="#fff"/><text x="${titleCenterX ?? x + width / 2}" y="${titleY + 8}" text-anchor="middle" font-size="18" font-weight="700" fill="#35358b" font-family="Arial, sans-serif">${escapeXml(section.title.toUpperCase())}</text>`;
-      const rowStep = Math.max(260, photoSize + 125);
+      const rowStep = rowStepOverride ?? Math.max(260, photoSize + 125);
       const cards = section.people.map((person, index) => {
         const cardX = startX + (index % columns) * (tileWidth + memberGap);
         const cardY = y + 45 + Math.floor(index / columns) * rowStep;
@@ -316,6 +331,31 @@ export default function OrgChartPage() {
       }).join("");
       return { svg: `${heading}${cards}`, height: 45 + rows * rowStep };
     };
+    if (isHorizontal) {
+      const firstY = 650;
+      const compactPhoto = 82;
+      const rowStep = 208;
+      const salesSvg = sectionSvg(sales, 35, firstY, 730, 4, 178, compactPhoto, "h-sales", undefined, false, rowStep);
+      const logisticsSvg = sectionSvg(logistics, 790, firstY, 360, 3, 118, compactPhoto, "h-logistics", undefined, false, rowStep);
+      const softwareSvg = sectionSvg(software, 1170, firstY, 205, 1, 185, compactPhoto, "h-software", undefined, false, rowStep);
+      const technicalSvg = sectionSvg(technical, 1395, firstY, 1000, 6, 165, compactPhoto, "h-technical", undefined, false, rowStep);
+      const financeSvg = sectionSvg(finance, 2410, firstY, 520, 3, 170, compactPhoto, "h-finance", undefined, false, rowStep);
+      const departmentsSvg = `${salesSvg.svg}${financeSvg.svg}${logisticsSvg.svg}${softwareSvg.svg}${technicalSvg.svg}`;
+      const leaderEndY = secondPhotoY + USER_PHOTO_SIZE + 30 + 21 + 38;
+      const deptTitleY = firstY + 22;
+      const opCenter = leaderCenters[0];
+      const branchX1 = 400;
+      const branchX2 = 1895;
+      const departmentRailY = leaderEndY + 10;
+      const titleBottomY = deptTitleY + 8;
+      const financeCenter = 2670;
+      const financeRailY = departmentRailY + 28;
+      const deptConnectors = `<path d="M ${opCenter} ${leaderEndY + 10} V ${departmentRailY} H ${branchX2} M ${branchX1} ${departmentRailY} V ${titleBottomY} M 970 ${departmentRailY} V ${titleBottomY} M 1272 ${departmentRailY} V ${titleBottomY} M ${branchX2} ${departmentRailY} V ${titleBottomY} M ${adminCenter} ${leaderEndY + 10} V ${financeRailY} H ${financeCenter} V ${titleBottomY}" fill="none" stroke="#333" stroke-width="1.5"/>`;
+      const sectionsHeight = Math.max(salesSvg.height, financeSvg.height, logisticsSvg.height, softwareSvg.height, technicalSvg.height);
+      const height = firstY + sectionsHeight + 90;
+      return { width: chartWidth, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${height}" viewBox="0 0 ${chartWidth} ${height}"><rect width="100%" height="100%" fill="#fff"/>${heading}${directorSvg}${connectors}${roleSvg}${deptConnectors}${departmentsSvg}</svg>` };
+    }
+
     const firstY = 620;
     const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, USER_PHOTO_SIZE, "sales", 350, true);
     const financeX = 1061.5; // Align the member-card right edge with the Technician grid.
@@ -331,14 +371,14 @@ export default function OrgChartPage() {
     const lowerBranchX = (55 + 900 + financeX) / 2;
     const departmentConnectors = `<path d="M 350 ${leadersEndY + 4} V ${departmentHeaderTop} M ${ADMIN_CENTER} ${leadersEndY + 4} V ${departmentHeaderTop} M 350 ${leadersEndY + 4} H ${lowerBranchX} V ${secondY} M 277.5 ${secondY} H 1160 M 277.5 ${secondY} V ${secondY + 10} M 615 ${secondY} V ${secondY + 10} M 1160 ${secondY} V ${secondY + 10}" fill="none" stroke="#333" stroke-width="1.5"/>`;
     const departmentSvg = `${salesSvg.svg}${financeSvg.svg}${logisticsSvg.svg}${softwareSvg.svg}${technicalSvg.svg}`;
-    return { width: CHART_WIDTH, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${CHART_WIDTH}" height="${height}" viewBox="0 0 ${CHART_WIDTH} ${height}"><rect width="100%" height="100%" fill="#fff"/>${heading}<g transform="translate(-25 ${topPadding})">${directorSvg}${connectors}${roleSvg}${departmentConnectors}${departmentSvg}</g></svg>` };
-  }, [people]);
+    return { width: chartWidth, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${height}" viewBox="0 0 ${chartWidth} ${height}"><rect width="100%" height="100%" fill="#fff"/>${heading}<g transform="translate(-25 ${topPadding})">${directorSvg}${connectors}${roleSvg}${departmentConnectors}${departmentSvg}</g></svg>` };
+  }, [people, orientation]);
 
   const exportChart = async (format: "png" | "pdf" | "pptx") => {
     if (!svgRef.current) return;
     setExporting(format);
     try {
-      const canvas = await loadChartImage(svgRef.current);
+      const canvas = await loadChartImage(svgRef.current, true);
       if (format === "png") {
         saveBlob(await canvasPng(canvas), "AT_Group_Organization_Chart.png");
       } else if (format === "pdf") {
@@ -363,9 +403,13 @@ export default function OrgChartPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600"><Network size={15}/> People & Structure</div>
               <h1 className="mt-1 text-2xl font-bold text-slate-900">Organization Chart</h1>
-              <p className="mt-1 text-sm text-slate-500">Two leadership levels followed by the department teams.</p>
+              <p className="mt-1 text-sm text-slate-500">Switch layouts and export the chart as one landscape A4 page or slide.</p>
             </div>
             <div className="flex flex-wrap gap-2">
+              <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 p-1" aria-label="Organization chart layout">
+                <button type="button" onClick={() => setOrientation("vertical")} aria-pressed={orientation === "vertical"} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${orientation === "vertical" ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><Rows3 size={15}/>Vertical</button>
+                <button type="button" onClick={() => setOrientation("horizontal")} aria-pressed={orientation === "horizontal"} className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${orientation === "horizontal" ? "bg-indigo-600 text-white shadow-sm" : "text-slate-600 hover:bg-white"}`}><Columns3 size={15}/>Horizontal</button>
+              </div>
               <button onClick={() => void fetchPeople()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? "animate-spin" : ""}/>Refresh</button>
               <button onClick={() => void exportChart("png")} disabled={loading || !people.length || !!exporting} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"><FileImage size={15}/>{exporting === "png" ? "Creating image…" : "PNG"}</button>
               <button onClick={() => void exportChart("pptx")} disabled={loading || !people.length || !!exporting} className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"><Presentation size={15}/>{exporting === "pptx" ? "Creating PPT…" : "PowerPoint"}</button>
@@ -376,7 +420,7 @@ export default function OrgChartPage() {
           <div className="flex items-center gap-2 text-sm text-slate-500"><Users size={16}/>{people.length} people shown in the organization chart</div>
           {loading ? <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-500">Loading organization chart…</div> : error ? <div className="rounded-xl border border-amber-200 bg-white p-8 text-center"><p className="font-semibold text-slate-800">Could not load the organization chart</p><p className="mt-2 text-sm text-slate-600">{error}</p><button onClick={() => void fetchPeople()} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white">Try again</button></div> : !people.length ? <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-slate-500">No staff records found.</div> : (
             <div className="overflow-auto rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
-              <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" width={chart.width} height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} className="block h-auto min-w-[1000px] w-full max-w-none" dangerouslySetInnerHTML={{ __html: chart.svg.replace(/^<svg[^>]*>|<\/svg>$/g, "") }} />
+              <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" width={chart.width} height={chart.height} viewBox={`0 0 ${chart.width} ${chart.height}`} className={`block h-auto min-w-[1000px] max-w-none ${orientation === "horizontal" ? "w-[2970px]" : "w-full"}`} dangerouslySetInnerHTML={{ __html: chart.svg.replace(/^<svg[^>]*>|<\/svg>$/g, "") }} />
             </div>
           )}
           <p className="text-xs text-slate-400">Chart data uses each user’s saved Job Position and Department. Exported files are static snapshots.</p>

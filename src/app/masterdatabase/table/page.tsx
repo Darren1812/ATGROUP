@@ -885,7 +885,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                   <div className="flex flex-col justify-between">
                     <label className="block text-xs font-bold text-slate-700 mb-1">Company Name</label>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-2.5 min-h-[42px] bg-slate-50/80 rounded-lg border border-slate-200/80">
-                      {['ATP', 'ASN', 'ARENA', 'SKY'].map(item => {
+                      {['ATP', 'ASN', 'ARENA', 'SKY', 'GC', 'Others'].map(item => {
                         const currentValues = formRecord.companyName ? formRecord.companyName.split(',').map(s => s.trim()) : [];
                         const isChecked = currentValues.includes(item);
 
@@ -916,7 +916,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                   <div className="flex flex-col justify-between">
                     <label className="block text-xs font-bold text-slate-700 mb-1">Proposed Brand</label>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-2.5 min-h-[42px] bg-slate-50/80 rounded-lg border border-slate-200/80">
-                      {['KM', 'Canon'].map(item => {
+                      {['KM', 'Canon', 'HP'].map(item => {
                         const currentValues = formRecord.proposedBrand ? formRecord.proposedBrand.split(',').map(s => s.trim()) : [];
                         const isChecked = currentValues.includes(item);
 
