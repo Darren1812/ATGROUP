@@ -20,6 +20,13 @@ import { useRouter } from "next/navigation";
 const API = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/MdTable`;
 const PAGE_SIZE = 100;
 
+const normalizeSearchText = (value: string) => value
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLocaleLowerCase()
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .trim();
+
 interface MdTableDto {
   id?: number;
   tenderNo: string;
@@ -285,11 +292,13 @@ const handleFormSubmit = async (e: React.FormEvent) => {
     return data.filter(item => {
       // 1. 全局模糊搜索
       if (globalSearch.trim() !== '') {
-        const searchLower = globalSearch.toLowerCase();
-        const matchesGlobal = Object.values(item).some(val =>
-          val !== null && val !== undefined && String(val).toLowerCase().includes(searchLower)
-        );
-        if (!matchesGlobal) return false;
+        const searchTerms = normalizeSearchText(globalSearch).split(/\s+/).filter(Boolean);
+        if (searchTerms.length === 0) return false;
+        const searchableText = normalizeSearchText(Object.values(item)
+          .filter((value) => value !== null && value !== undefined)
+          .map(String)
+          .join(' '));
+        if (!searchTerms.every((term) => searchableText.includes(term))) return false;
       }
 
       // 2. 文本与状态过滤器
@@ -441,7 +450,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Global fuzzy search everything here..."
+              placeholder="Search any field or enter keywords in any order..."
               value={globalSearch}
               onChange={(e) => { setGlobalSearch(e.target.value); setCurrentPage(1); }}
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
