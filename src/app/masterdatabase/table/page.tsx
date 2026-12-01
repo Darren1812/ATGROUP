@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 const API = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/MdTable`;
+const PAGE_SIZE = 100;
 
 interface MdTableDto {
   id?: number;
@@ -54,6 +55,7 @@ export default function TenderManagementPage() {
   const [data, setData] = useState<MdTableDto[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [globalSearch, setGlobalSearch] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState(1);
 
   // 🔍 扩展后的列过滤器状态
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({
@@ -332,11 +334,23 @@ const handleFormSubmit = async (e: React.FormEvent) => {
     });
   }, [data, globalSearch, columnFilters]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / PAGE_SIZE));
+  const pageData = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredData.slice(start, start + PAGE_SIZE);
+  }, [filteredData, currentPage]);
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
+
   const handleColumnFilterChange = (columnName: string, value: string) => {
+    setCurrentPage(1);
     setColumnFilters(prev => ({ ...prev, [columnName]: value }));
   };
 
   const clearAllFilters = () => {
+    setCurrentPage(1);
     setColumnFilters({
       tenderNo: '',
       endUser: '',
@@ -429,7 +443,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
               type="text"
               placeholder="Global fuzzy search everything here..."
               value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
+              onChange={(e) => { setGlobalSearch(e.target.value); setCurrentPage(1); }}
               className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
             />
           </div>
@@ -585,9 +599,9 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                   </td>
                 </tr>
               ) : (
-                filteredData.map((item, index) => (
+                pageData.map((item, index) => (
                   <tr key={(item.id ?? item.tenderNo) + '-' + index} className="hover:bg-slate-50/80 transition duration-150 group">
-                    <td className="w-[52px] min-w-[52px] px-2 py-3 text-center tabular-nums text-slate-500 border-b border-r border-slate-300 sticky left-0 bg-white group-hover:bg-slate-50 transition z-10">{index + 1}</td>
+                    <td className="w-[52px] min-w-[52px] px-2 py-3 text-center tabular-nums text-slate-500 border-b border-r border-slate-300 sticky left-0 bg-white group-hover:bg-slate-50 transition z-10">{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                     <td className="px-4 py-3 text-center border-b border-r border-slate-300 sticky left-[52px] bg-white group-hover:bg-slate-50 transition z-10">
                       <div className="flex items-center justify-center space-x-2">
                         <button
@@ -652,6 +666,18 @@ const handleFormSubmit = async (e: React.FormEvent) => {
               )}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-col gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <span>
+            {filteredData.length === 0
+              ? 'No records'
+              : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, filteredData.length)} of ${filteredData.length} records`}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="mr-2">Page {currentPage} of {totalPages}</span>
+            <button type="button" disabled={currentPage <= 1 || loading} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
+            <button type="button" disabled={currentPage >= totalPages || loading} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} className="rounded-md border border-slate-300 px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+          </div>
         </div>
       </div>
 
