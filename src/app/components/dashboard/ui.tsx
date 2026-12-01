@@ -414,7 +414,7 @@ export function EditTenderModal({
               <input type="number" step="0.01" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.budget || ''} onChange={e => setFormRecord({ ...formRecord, budget: e.target.value ? parseFloat(e.target.value) : null })} />
             </div>
             <div>
-              <label className="block text-xs font-bold text-rose-600 mb-1">Expected Open Date <span className="text-rose-500">*</span></label>
+              <label className="block text-xs font-bold text-rose-600 mb-1">Expected Open Date (NEXT)<span className="text-rose-500">*</span></label>
               <input required type="date" className="w-full px-3 py-2 border border-rose-200 rounded-lg text-sm focus:ring-2 focus:ring-rose-400 bg-rose-50/40" value={formRecord.expectedTenderOpenDate || ''} onChange={e => setFormRecord({ ...formRecord, expectedTenderOpenDate: e.target.value })} />
             </div>
             <div>
