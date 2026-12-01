@@ -204,7 +204,7 @@ function toFormRecord(row: TenderRow): TenderFormRecord {
     remarkSubmissionprice: r.remarkSubmissionprice ?? '',
     proposedBrand: r.proposedBrand ?? '',
     updateRemark: r.updateRemark ?? '',
-    resultStatus: r.resultStatus ?? 'Pending',
+    resultStatus: r.resultStatus ?? '',
     awardedVendor: r.awardedVendor ?? '',
     awardedBrand: r.awardedBrand ?? '',
     awardedAmount: r.awardedAmount ?? null,
@@ -338,7 +338,7 @@ export function EditTenderModal({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">State</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.state || ''} onChange={e => setFormRecord({ ...formRecord, state: e.target.value })}>
-                <option value="" disabled>Select a state</option>
+                <option value="">Select a state</option>
                 {['Johor','Kedah','Kelantan','Melaka','Negeri Sembilan','Pahang','Penang','Perak','Perlis','Sabah','Sarawak','Selangor','Terengganu','W.P. Kuala Lumpur','W.P. Labuan','W.P. Putrajaya'].map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
@@ -351,14 +351,14 @@ export function EditTenderModal({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Marketing Person</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.marketing || ''} onChange={e => setFormRecord({ ...formRecord, marketing: e.target.value })}>
-                <option value="" disabled>Select Marketing Person</option>
+                <option value="">Select Marketing Person</option>
                 {MARKETING_PERSONS.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Sales Person</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.sales || ''} onChange={e => setFormRecord({ ...formRecord, sales: e.target.value })}>
-                <option value="" disabled>Select Sales Person</option>
+                <option value="">Select Sales Person</option>
                 {SALES_PERSONS.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
@@ -370,7 +370,7 @@ export function EditTenderModal({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Tender Category</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.tenderCategory || ''} onChange={e => setFormRecord({ ...formRecord, tenderCategory: e.target.value })}>
-                <option value="" disabled>Select Category</option>
+                <option value="">Select Category</option>
                 {['Copier','Plotter','Smartboard','Copier + Plotter','CCTV','Shredder'].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
@@ -384,7 +384,7 @@ export function EditTenderModal({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Existing Brand</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.existingBrand || ''} onChange={e => setFormRecord({ ...formRecord, existingBrand: e.target.value })}>
-                <option value="" disabled>Select Brand</option>
+                <option value="">Select Brand</option>
                 {['Canon','HP','Sharp','Fuji','Konica Minolta','Toshiba','Ricoh','Kyocera'].map(b => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
@@ -468,7 +468,8 @@ export function EditTenderModal({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Result Status</label>
-              <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.resultStatus || 'Pending'} onChange={e => setFormRecord({ ...formRecord, resultStatus: e.target.value })}>
+              <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.resultStatus ?? ''} onChange={e => setFormRecord({ ...formRecord, resultStatus: e.target.value || null })}>
+                <option value="">Select Result Status</option>
                 <option value="Pending">Pending</option>
                 <option value="New">New</option>
                 <option value="Win">Win</option>
@@ -482,7 +483,7 @@ export function EditTenderModal({
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Awarded Brand</label>
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.awardedBrand || ''} onChange={e => setFormRecord({ ...formRecord, awardedBrand: e.target.value })}>
-                <option value="" disabled>Select Brand</option>
+                <option value="">Select Brand</option>
                 {['Canon', 'HP', 'Sharp', 'Fuji', 'Konica Minolta', 'Toshiba', 'Ricoh', 'Kyocera'].map(brand => <option key={brand} value={brand}>{brand}</option>)}
               </select>
             </div>
