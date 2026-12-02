@@ -7,7 +7,7 @@
  * everything else (utils, api, UI) reads from this single source of truth.
  */
 
-export type ResultStatus = "Win" | "Lose" | "Pending" | "New";
+export type ResultStatus = "Win" | "Lose" | "Pending" | "New" | "Not Participated";
 
 export interface TenderRow {
   id: number;
@@ -29,6 +29,8 @@ export interface TenderRow {
   budget: number | null;
   proposedBrand: string | null;
   resultStatus: ResultStatus | string | null;
+  /** Follow-up lifecycle, separate from the tender result (Win/Lose/Pending). */
+  opportunityLifecycle?: "Active" | "Closed" | string | null;
   awardedVendor: string | null;
   awardedBrand: string | null;
   awardedAmount: number | null;

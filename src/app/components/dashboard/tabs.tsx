@@ -8,7 +8,7 @@ import {
 import type { DrawerState, ResultStatus, TenderRow } from "@/app/types/tender";
 import {
   ACCENT, fmtMYR, halfOf, monthOf, monthsBetween, parseDate, quarterOf,
-  statusColor, STATUS_COLORS, uniqNum, uniqStr, varianceNum, SERIES_PALETTE,
+  statusColor, STATUS_COLORS, uniqNum, uniqStr, varianceNum, SERIES_PALETTE, isNotParticipatedStatus,
 } from "@/app/lib/tenders/utils";
 import { ClickKpi, Kpi, Panel, Segmented, StatusPill, BAR_STYLE } from "@/app/components/dashboard/ui";
 
@@ -64,7 +64,7 @@ export function ForecastTab({ base, openDrawer }: { base: TenderRow[]; openDrawe
   const [selectedYears, setSelectedYears] = useState<Set<number>>(new Set());
 
   // 原有的 Total Upcoming（今天及之后）
-  const allUpcoming = base.filter((r) => r.expectedTenderOpenDate && (parseDate(r.expectedTenderOpenDate) as Date) >= TODAY);
+  const allUpcoming = base.filter((r) => r.opportunityLifecycle?.toLowerCase() !== "closed" && r.expectedTenderOpenDate && (parseDate(r.expectedTenderOpenDate) as Date) >= TODAY);
 
   // 🆕 当前整月数据：获取当前月份的第一天与最后一天
   const currentMonthRows = useMemo(() => {
@@ -72,6 +72,7 @@ export function ForecastTab({ base, openDrawer }: { base: TenderRow[]; openDrawe
     const endOfCurrentMonth = new Date(TODAY.getFullYear(), TODAY.getMonth() + 1, 0, 23, 59, 59);
 
     return base.filter((r) => {
+      if (r.opportunityLifecycle?.toLowerCase() === "closed") return false;
       const d = parseDate(r.expectedTenderOpenDate);
       return d && d >= startOfCurrentMonth && d <= endOfCurrentMonth;
     });
@@ -384,20 +385,51 @@ export function ForecastTab({ base, openDrawer }: { base: TenderRow[]; openDrawe
 }
 /* ================================ 2. Status ================================ */
 export function StatusTab({ rows, openDrawer }: { rows: TenderRow[]; openDrawer: (d: DrawerState) => void }) {
-  const statuses: ResultStatus[] = ["Pending", "Win", "Lose", "New"];
-  const counts = statuses.map((s) => ({ status: s, count: rows.filter((r) => (r.resultStatus ?? "Not Participate") === s).length }));
-  const pieData = counts.filter((c) => c.count > 0);
+  const hasActualOpenDate = (row: TenderRow) => parseDate(row.tenderOpenDate) != null;
+  const openedRows = rows.filter(hasActualOpenDate);
+  const notJoinedRows = openedRows.filter((row) => isNotParticipatedStatus(row.resultStatus));
+  const pureNewRows = rows.filter((row) => isNotParticipatedStatus(row.resultStatus) && !hasActualOpenDate(row));
+  const statusRows: { status: string; colorKey: string; rows: TenderRow[] }[] = [
+    { status: "Pending", colorKey: "Pending", rows: rows.filter((row) => row.resultStatus === "Pending") },
+    { status: "Win", colorKey: "Win", rows: rows.filter((row) => row.resultStatus === "Win") },
+    { status: "Lose", colorKey: "Lose", rows: rows.filter((row) => row.resultStatus === "Lose") },
+    { status: "Not Participated (not opened)", colorKey: "Not Participated", rows: pureNewRows },
+  ];
+  const counts = statusRows.map(({ status, colorKey, rows: statusRecords }) => ({ status, colorKey, rows: statusRecords, count: statusRecords.length }));
+  const pieData = [
+    ...counts,
+    { status: "Not Participated (opened)", colorKey: "Not Participated", rows: notJoinedRows, count: notJoinedRows.length },
+  ].filter((item) => item.count > 0);
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-4 gap-4">
+      <Panel title="Opened tenders">
+        <p className="mb-4 text-xs text-[#71817D]">Opened means an Actual Open Date is recorded. Not Participated (opened) means the tender has opened but its Result Status is still Not Participated.</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <ClickKpi
+            label="Total Opened"
+            value={openedRows.length}
+            sub="Actual Open Date is recorded"
+            accent={ACCENT}
+            onClick={() => openDrawer({ title: "Opened Tenders — Actual Open Date recorded", rows: openedRows })}
+          />
+          <ClickKpi
+            label="Not Participated (opened)"
+            value={notJoinedRows.length}
+            sub="Opened, with Result Status Not Participated"
+            accent="#8B5CF6"
+            onClick={() => openDrawer({ title: "Not Participated — Opened Tenders", rows: notJoinedRows })}
+          />
+        </div>
+      </Panel>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {counts.map((c) => (
           <ClickKpi
             key={c.status}
             label={c.status}
             value={c.count}
-            accent={statusColor(c.status)}
-            onClick={() => openDrawer({ title: `Status — ${c.status}`, rows: rows.filter((r) => (r.resultStatus ?? "Not Participate") === c.status) })}
+            accent={statusColor(c.colorKey)}
+            onClick={() => openDrawer({ title: `Status — ${c.status}`, rows: c.rows })}
           />
         ))}
       </div>
@@ -405,7 +437,7 @@ export function StatusTab({ rows, openDrawer }: { rows: TenderRow[]; openDrawer:
         <ResponsiveContainer width="100%" height={280}>
           <PieChart>
             <Pie data={pieData} dataKey="count" nameKey="status" innerRadius={65} outerRadius={100} paddingAngle={2}>
-              {pieData.map((c) => <Cell key={c.status} fill={statusColor(c.status)} />)}
+              {pieData.map((c) => <Cell key={c.status} fill={statusColor(c.colorKey)} />)}
             </Pie>
             <Legend />
             <Tooltip />
@@ -429,7 +461,7 @@ export function OverdueExpectedOpenTab({
   const overdueRows = rows
     .filter((row) => {
       const expectedOpen = parseDate(row.expectedTenderOpenDate);
-      return expectedOpen != null && expectedOpen < currentMonthStart;
+      return row.opportunityLifecycle?.toLowerCase() !== "closed" && expectedOpen != null && expectedOpen < currentMonthStart;
     })
     .sort((a, b) => {
       const aDate = parseDate(a.expectedTenderOpenDate)?.getTime() ?? 0;
@@ -827,6 +859,7 @@ interface ExpiryRow extends Omit<TenderRow, "contractEndDate"> { contractEndDate
 
 export function ExpiryTab({ base, openDrawer }: { base: TenderRow[]; openDrawer: (d: DrawerState) => void }) {
   const [windowMonths, setWindowMonths] = useState<number>(3);
+  // Closed opportunities remain in contract expiry tracking; lifecycle closure only stops opportunity follow-up.
   const wins = base.filter((r): r is TenderRow & { contractEndDate: string } => r.resultStatus === "Win" && !!r.contractEndDate);
   const withMonths: ExpiryRow[] = wins.map((r) => ({ ...r, monthsLeft: monthsBetween(TODAY, new Date(r.contractEndDate)) }));
 

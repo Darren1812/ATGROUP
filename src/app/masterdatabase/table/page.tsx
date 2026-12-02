@@ -17,6 +17,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
+import { isNotParticipatedStatus, resultStatusLabel } from "@/app/lib/tenders/utils";
 const API = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/MdTable`;
 const PAGE_SIZE = 100;
 
@@ -47,10 +48,12 @@ interface MdTableDto {
   specsRequirement?: string | null;
   budget?: number | null;
   companyName?: string | null;           // 🆕 Section 4 - multi-select, comma-separated
+  submissionPrice?: number | null;
   remarkSubmissionprice?: string | null; // 🆕 Section 4
   proposedBrand?: string | null;         // moved to Section 4 - multi-select, comma-separated
   updateRemark?: string | null;          // 🆕 Section 5 "Remark"
   resultStatus?: string | null;
+  opportunityLifecycle?: string | null;
   awardedVendor?: string | null;
   awardedBrand?: string | null;
   awardedAmount?: number | null;
@@ -107,12 +110,14 @@ export default function TenderManagementPage() {
     proposedBrand: '',
     updateRemark: '',          // 🆕
     resultStatus: 'Pending',
+    opportunityLifecycle: 'Active',
     awardedVendor: '',
     awardedBrand: '',
     awardedAmount: null
   };
 
   const [formRecord, setFormRecord] = useState<Partial<MdTableDto>>(initialFormState);
+  const [closeOpportunityIds, setCloseOpportunityIds] = useState<number[]>([]);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // 🆕 自动补全相关的选项清单 (Existing Vendor 用)
@@ -123,16 +128,18 @@ export default function TenderManagementPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const fetchTenders = async () => {
+  const fetchTenders = async (): Promise<MdTableDto[] | null> => {
     setLoading(true);
     try {
       const res = await fetch(API);
       if (!res.ok) throw new Error('Failed to fetch data');
-      const result = await res.json();
+      const result: MdTableDto[] = await res.json();
       setData(result);
+      return result;
     } catch (error) {
       console.error(error);
       showToast('Error loading database records.', 'error');
+      return null;
     } finally {
       setLoading(false);
     }
@@ -218,12 +225,20 @@ const handleFormSubmit = async (e: React.FormEvent) => {
     }
 
     const isEdit = modalMode === 'edit';
+    const selectedPreviousOpportunities = !isEdit
+      ? data.filter((item) => item.id != null && closeOpportunityIds.includes(item.id) && item.opportunityLifecycle?.toLowerCase() !== 'closed')
+      : [];
+    if (selectedPreviousOpportunities.length > 0 && !window.confirm(
+      `Create this new opportunity and close ${selectedPreviousOpportunities.length} selected previous opportunity record(s)? Their tender result and historical data will be kept.`
+    )) return;
+
     const url = isEdit ? `${API}/${formRecord.id}` : API;
     const method = isEdit ? 'PUT' : 'POST';
 
     // 💡 构造提交给后端的 Payload，把空的字符串日期处理为 null，防止后端 400 报错
     const payload = {
       ...formRecord,
+      opportunityLifecycle: isEdit ? (formRecord.opportunityLifecycle ?? 'Active') : 'Active',
       contractEndDate: formRecord.contractEndDate || null,
       contractEndDateNext: formRecord.contractEndDateNext || null,
       expectedTenderOpenDate: formRecord.expectedTenderOpenDate || null,
@@ -245,10 +260,36 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
       if (!res.ok) throw new Error('Failed to save record.');
 
-      showToast(isEdit ? 'Record updated successfully.' : 'Record added successfully.', 'success');
+      const failedCloseIds: number[] = [];
+      for (const previous of selectedPreviousOpportunities) {
+        if (previous.id == null) continue;
+        try {
+          const closeResponse = await fetch(`${API}/${previous.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...previous, opportunityLifecycle: 'Closed' }),
+          });
+          if (!closeResponse.ok) failedCloseIds.push(previous.id);
+        } catch {
+          failedCloseIds.push(previous.id);
+        }
+      }
+
+      const refreshedRows = await fetchTenders();
+      const lifecycleNotPersisted = selectedPreviousOpportunities
+        .filter((item) => item.id != null && !failedCloseIds.includes(item.id))
+        .filter((item) => refreshedRows?.find((fresh) => fresh.id === item.id)?.opportunityLifecycle?.toLowerCase() !== 'closed')
+        .map((item) => item.id as number);
+      const closeFailures = new Set([...failedCloseIds, ...lifecycleNotPersisted]);
+
+      if (closeFailures.size > 0) {
+        showToast(`New opportunity saved, but ${closeFailures.size} previous record(s) could not be confirmed closed. Check that the backend supports opportunityLifecycle.`, 'error');
+      } else {
+        showToast(isEdit ? 'Record updated successfully.' : 'Record added successfully.', 'success');
+      }
       setIsModalOpen(false);
       setFormRecord(initialFormState);
-      fetchTenders();
+      setCloseOpportunityIds([]);
       fetchExistingVendors();
     } catch (error) {
       showToast('Error saving data row.', 'error');
@@ -271,8 +312,10 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
   const openEditModal = (item: MdTableDto) => {
     setModalMode('edit');
+    setCloseOpportunityIds([]);
     setFormRecord({
       ...item,
+      opportunityLifecycle: item.opportunityLifecycle ?? 'Active',
       contractEndDate: item.contractEndDate ? item.contractEndDate.split('T')[0] : '',
       contractEndDateNext: item.contractEndDateNext ? item.contractEndDateNext.split('T')[0] : '',
       expectedTenderOpenDate: item.expectedTenderOpenDate ? item.expectedTenderOpenDate.split('T')[0] : '',
@@ -283,9 +326,23 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
   const openAddModal = () => {
     setModalMode('add');
+    setCloseOpportunityIds([]);
     setFormRecord(initialFormState);
     setIsModalOpen(true);
   };
+
+  const matchingEndUserOpportunities = useMemo(() => {
+    if (!isModalOpen || modalMode !== 'add') return [];
+    const query = normalizeSearchText(formRecord.endUser ?? '');
+    const terms = query.split(/\s+/).filter(Boolean);
+    if (query.length < 3 || terms.length === 0) return [];
+    return data
+      .filter((item) => {
+        const existingEndUser = normalizeSearchText(item.endUser ?? '');
+        return existingEndUser && terms.every((term) => existingEndUser.includes(term));
+      })
+      .sort((a, b) => (b.tenderOpenDate ?? b.expectedTenderOpenDate ?? '').localeCompare(a.tenderOpenDate ?? a.expectedTenderOpenDate ?? ''));
+  }, [data, formRecord.endUser, isModalOpen, modalMode]);
 
   // 🔍 核心多维度复合过滤网格
   const filteredData = useMemo(() => {
@@ -505,7 +562,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
               <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Result Status</label>
               <select value={columnFilters.resultStatus} onChange={(e) => handleColumnFilterChange('resultStatus', e.target.value)} className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <option value="">All Statuses</option>
-                <option value="New">New</option>
+                <option value="Not Participated">Not Participated</option>
                 <option value="Win">Win</option>
                 <option value="Lose">Lose</option>
                 <option value="Pending">Pending</option>
@@ -558,7 +615,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                 <th colSpan={6} className="px-4 py-2 text-center bg-amber-50 text-amber-900 border-b border-r border-slate-200">Planning & Requirements</th>
                 <th colSpan={5} className="px-4 py-2 text-center bg-sky-50 text-sky-900 border-b border-r border-slate-200">Tender Planning</th>
                 <th colSpan={3} className="px-4 py-2 text-center bg-purple-50 text-purple-900 border-b border-r border-slate-200">Submission Info</th>
-                <th colSpan={5} className="px-4 py-2 text-center bg-emerald-50 text-emerald-950 border-b border-slate-200">Result Outcomes</th>
+                <th colSpan={6} className="px-4 py-2 text-center bg-emerald-50 text-emerald-950 border-b border-slate-200">Result Outcomes</th>
                 <th colSpan={1} className="px-4 py-2 text-center bg-red-50 text-red-950 border-b border-l border-slate-200">Variance</th>
               </tr>
               <tr className="bg-slate-50 text-slate-700 text-[11px] uppercase">
@@ -584,6 +641,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                 <th className="px-4 py-3 font-semibold min-w-[140px] border-b border-slate-200">Proposed Brand</th>
                 <th className="px-4 py-3 font-semibold min-w-[160px] border-b border-r border-slate-300">Remark (Submission)</th>
                 <th className="px-4 py-3 font-semibold min-w-[100px] border-b border-slate-200">Status</th>
+                <th className="px-4 py-3 font-semibold min-w-[130px] border-b border-slate-200">Opportunity Lifecycle</th>
                 <th className="px-4 py-3 font-semibold min-w-[160px] border-b border-slate-200">Awarded Vendor</th>
                 <th className="px-4 py-3 font-semibold min-w-[120px] border-b border-slate-200">Awarded Brand</th>
                 <th className="px-4 py-3 font-semibold min-w-[135px] border-b border-slate-200">Awarded Amt</th>
@@ -594,7 +652,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
             <tbody className="text-xs text-slate-600">
               {loading ? (
                 <tr>
-                  <td colSpan={28} className="px-4 py-12 text-center text-slate-400 border-b border-slate-200">
+                  <td colSpan={29} className="px-4 py-12 text-center text-slate-400 border-b border-slate-200">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
                       <span>Loading records...</span>
@@ -603,7 +661,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                 </tr>
               ) : filteredData.length === 0 ? (
                 <tr>
-                  <td colSpan={28} className="px-4 py-12 text-center text-slate-400 border-b border-slate-200">
+                  <td colSpan={29} className="px-4 py-12 text-center text-slate-400 border-b border-slate-200">
                     No records found matching the specified query filters.
                   </td>
                 </tr>
@@ -655,10 +713,15 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                       <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                         item.resultStatus === 'Win' ? 'bg-emerald-100 text-emerald-800' :
                         item.resultStatus === 'Lose' ? 'bg-rose-100 text-rose-800' :
-                        item.resultStatus === 'New' ? 'bg-blue-100 text-blue-800' :
+                        isNotParticipatedStatus(item.resultStatus) ? 'bg-blue-100 text-blue-800' :
                         'bg-amber-100 text-amber-800'
                       }`}>
-                        {item.resultStatus || 'Pending'}
+                        {resultStatusLabel(item.resultStatus || 'Pending')}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 border-b border-slate-200">
+                      <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${item.opportunityLifecycle?.toLowerCase() === 'closed' ? 'bg-slate-200 text-slate-700' : 'bg-cyan-100 text-cyan-800'}`}>
+                        {item.opportunityLifecycle?.toLowerCase() === 'closed' ? 'Closed' : 'Active'}
                       </span>
                     </td>
                     <td className="px-4 py-3 max-w-[150px] truncate border-b border-slate-200">{item.awardedVendor || '-'}</td>
@@ -721,10 +784,80 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                         /\w\S*/g,
                         txt => txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase()
                       );
+                      setCloseOpportunityIds([]);
                       setFormRecord({ ...formRecord, endUser: formatted });
                     }}
                   />
                 </div>
+                {matchingEndUserOpportunities.length > 0 && (
+                  <div className="sm:col-span-3 rounded-lg border border-cyan-200 bg-cyan-50/60 p-3">
+                    <div className="mb-3">
+                      <p className="text-sm font-semibold text-cyan-950">Previous opportunities found for this End User</p>
+                      <p className="mt-1 text-xs text-cyan-900">Review the matching records. Select only the previous opportunities that are no longer active; they will be closed after this new opportunity is saved. Their result and historical data will remain unchanged.</p>
+                    </div>
+                    <div className="space-y-2">
+                      {matchingEndUserOpportunities.map((previous) => {
+                        const closed = previous.opportunityLifecycle?.toLowerCase() === 'closed';
+                        const checked = previous.id != null && closeOpportunityIds.includes(previous.id);
+                        return (
+                          <div key={previous.id ?? previous.tenderNo} className="rounded-md border border-cyan-100 bg-white p-3">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-semibold text-slate-800">{previous.endUser || 'Unnamed End User'} · {previous.tenderNo}</p>
+                                <p className="mt-0.5 text-xs text-slate-500">{previous.state || 'No state'} · {previous.tenderCategory || 'No category'} · Result: {resultStatusLabel(previous.resultStatus || 'No result')}</p>
+                              </div>
+                              <label className={`inline-flex items-center gap-2 text-xs font-semibold ${closed ? 'text-slate-400' : 'text-slate-700'}`}>
+                                <input
+                                  type="checkbox"
+                                  disabled={closed || previous.id == null}
+                                  checked={closed ? false : checked}
+                                  onChange={() => {
+                                    if (previous.id == null) return;
+                                    setCloseOpportunityIds((ids) => ids.includes(previous.id!) ? ids.filter((id) => id !== previous.id) : [...ids, previous.id!]);
+                                  }}
+                                  className="rounded border-slate-300 text-cyan-700 focus:ring-cyan-600 disabled:opacity-50"
+                                />
+                                {closed ? 'Already closed' : 'Close after new record is saved'}
+                              </label>
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600 sm:grid-cols-4">
+                              <span>Actual Open: {formatDate(previous.tenderOpenDate)}</span>
+                              <span>Expected Open: {formatDate(previous.expectedTenderOpenDate)}</span>
+                              <span>Contract End: {formatDate(previous.contractEndDate)}</span>
+                              <span>Awarded Amt: {formatCurrency(previous.awardedAmount)}</span>
+                              <span>Awarded Vendor: {previous.awardedVendor || '—'}</span>
+                              <span>Awarded Brand: {previous.awardedBrand || '—'}</span>
+                              <span>Budget: {formatCurrency(previous.budget)}</span>
+                              <span>Lifecycle: {closed ? 'Closed' : 'Active'}</span>
+                            </div>
+                            <details className="mt-2 border-t border-slate-100 pt-2">
+                              <summary className="cursor-pointer text-xs font-semibold text-indigo-700">View full previous record</summary>
+                              <div className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2 text-xs text-slate-600 sm:grid-cols-3">
+                                <span>Area: {previous.area || '—'}</span>
+                                <span>Marketing: {previous.marketing || '—'}</span>
+                                <span>Sales: {previous.sales || '—'}</span>
+                                <span>Category: {previous.tenderCategory || '—'}</span>
+                                <span>Existing Vendor: {previous.existingVendor || '—'}</span>
+                                <span>Existing Brand: {previous.existingBrand || '—'}</span>
+                                <span>Existing Qty: {previous.existingQuantity ?? '—'}</span>
+                                <span>Contract Duration: {previous.contractDuration || '—'}</span>
+                                <span>Contract End (Next): {formatDate(previous.contractEndDateNext)}</span>
+                                <span>Expected Open (Next): {formatDate(previous.expectedTenderOpenDate)}</span>
+                                <span>Company: {previous.companyName || '—'}</span>
+                                <span>Proposed Brand: {previous.proposedBrand || '—'}</span>
+                                <span>Submission Price: {previous.submissionPrice == null ? '—' : formatCurrency(previous.submissionPrice)}</span>
+                                <span>Remark (Submission): {previous.remarkSubmissionprice || '—'}</span>
+                                <span>Update Remark: {previous.updateRemark || '—'}</span>
+                                <span>Awarded Variance: {previous.awardedVariance ?? '—'}</span>
+                                <span className="sm:col-span-3 break-words">Specs Requirement: {previous.specsRequirement || '—'}</span>
+                              </div>
+                            </details>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">State</label>
                   <select
@@ -1007,9 +1140,16 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                   <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.resultStatus ?? ''} onChange={e => setFormRecord({...formRecord, resultStatus: e.target.value || null})}>
                     <option value="">Select Result Status</option>
                     <option value="Pending">Pending</option>
-                    <option value="New">New</option>
+                    <option value="Not Participated">Not Participated</option>
                     <option value="Win">Win</option>
                     <option value="Lose">Lose</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Opportunity Lifecycle</label>
+                  <select className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.opportunityLifecycle ?? 'Active'} onChange={e => setFormRecord({ ...formRecord, opportunityLifecycle: e.target.value })}>
+                    <option value="Active">Active — still being followed up</option>
+                    <option value="Closed">Closed — no further follow-up</option>
                   </select>
                 </div>
                 <div>

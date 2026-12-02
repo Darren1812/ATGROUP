@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { ChevronRight, X, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import type { TenderRow } from "@/app/types/tender";
-import { fmtMYR, statusColor } from "@/app/lib/tenders/utils";
+import { fmtMYR, resultStatusLabel, statusColor } from "@/app/lib/tenders/utils";
 
 const API = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/MdTable`;
 
@@ -116,7 +116,7 @@ export function StatusPill({ status }: { status: string | null }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ backgroundColor: c + "18", color: c }}>
       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: c }} />
-      {status ?? "Not Participate"}
+      {resultStatusLabel(status)}
     </span>
   );
 }
@@ -173,6 +173,7 @@ interface TenderFormRecord {
   proposedBrand?: string | null;
   updateRemark?: string | null;
   resultStatus?: string | null;
+  opportunityLifecycle?: string | null;
   awardedVendor?: string | null;
   awardedBrand?: string | null;
   awardedAmount?: number | null;
@@ -205,6 +206,7 @@ function toFormRecord(row: TenderRow): TenderFormRecord {
     proposedBrand: r.proposedBrand ?? '',
     updateRemark: r.updateRemark ?? '',
     resultStatus: r.resultStatus ?? '',
+    opportunityLifecycle: r.opportunityLifecycle ?? 'Active',
     awardedVendor: r.awardedVendor ?? '',
     awardedBrand: r.awardedBrand ?? '',
     awardedAmount: r.awardedAmount ?? null,
@@ -271,6 +273,7 @@ export function EditTenderModal({
 
     const payload = {
       ...formRecord,
+      opportunityLifecycle: formRecord.opportunityLifecycle ?? 'Active',
       contractEndDate: formRecord.contractEndDate || null,
       contractEndDateNext: formRecord.contractEndDateNext || null,
       expectedTenderOpenDate: formRecord.expectedTenderOpenDate || null,
@@ -471,9 +474,16 @@ export function EditTenderModal({
               <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.resultStatus ?? ''} onChange={e => setFormRecord({ ...formRecord, resultStatus: e.target.value || null })}>
                 <option value="">Select Result Status</option>
                 <option value="Pending">Pending</option>
-                <option value="New">New</option>
+                <option value="Not Participated">Not Participated</option>
                 <option value="Win">Win</option>
                 <option value="Lose">Lose</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Opportunity Lifecycle</label>
+              <select className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500" value={formRecord.opportunityLifecycle ?? 'Active'} onChange={e => setFormRecord({ ...formRecord, opportunityLifecycle: e.target.value })}>
+                <option value="Active">Active — still being followed up</option>
+                <option value="Closed">Closed — no further follow-up</option>
               </select>
             </div>
             <div>

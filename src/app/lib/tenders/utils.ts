@@ -62,10 +62,18 @@ export const STATUS_COLORS: Record<string, string> = {
   Lose: "#C4453A",
   Pending: "#C88A15",
   New: "#6B7280",
+  "Not Participated": "#8B5CF6",
 };
 
 export const statusColor = (status: string | null): string =>
   STATUS_COLORS[status ?? "Not Participate"] ?? "#6B7280";
+
+export const isNotParticipatedStatus = (status: string | null | undefined): boolean =>
+  status === "Not Participated" || status === "New";
+
+/** Display the renamed status consistently, including any legacy records. */
+export const resultStatusLabel = (status: string | null | undefined): string =>
+  isNotParticipatedStatus(status) ? "Not Participated" : status ?? "Not Participate";
 
 export const ACCENT = "#0E5C56";
 
