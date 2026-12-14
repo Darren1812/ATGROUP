@@ -26,6 +26,32 @@ function getReferenceCompany(template: QuotationGenerateDto["template"]) {
   return template.replace(/_(RENT|PURCHASE)$/, "");
 }
 
+type SavedQuotationReference = { reference: string; sequence: number };
+const QUOTATION_REFERENCE_STORAGE_KEY = "marketing-quotation-last-reference-v1";
+
+function getSavedQuotationReferences(): Record<string, SavedQuotationReference> {
+  try {
+    const saved = window.localStorage.getItem(QUOTATION_REFERENCE_STORAGE_KEY);
+    return saved ? JSON.parse(saved) as Record<string, SavedQuotationReference> : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveQuotationReference(template: QuotationGenerateDto["template"], reference: string) {
+  const match = reference.match(/(\d{1,3})$/);
+  if (!match) return null;
+  const saved = getSavedQuotationReferences();
+  const entry = { reference, sequence: Number(match[1]) };
+  saved[getReferenceCompany(template)] = entry;
+  try {
+    window.localStorage.setItem(QUOTATION_REFERENCE_STORAGE_KEY, JSON.stringify(saved));
+  } catch {
+    // Keep quotation export working when browser storage is unavailable.
+  }
+  return entry;
+}
+
 function getReferencePrefix(template: QuotationGenerateDto["template"], date: string): string | null {
   const [year = "", month = ""] = date.split("-");
   const yy = year.slice(-2);
@@ -53,6 +79,7 @@ export default function QuotationPage() {
   const [attention, setAttention] = useState("");
   const [tel, setTel] = useState("");
   const [referenceSequence, setReferenceSequence] = useState("");
+  const [lastUsedReference, setLastUsedReference] = useState<string | null>(null);
   const [manualReference, setManualReference] = useState("");
   const [date, setDate] = useState(todayAsInputValue);
   const [salesPerson, setSalesPerson] = useState("");
@@ -98,6 +125,12 @@ export default function QuotationPage() {
     if (!previewUrl) return;
     return () => URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
+
+  useEffect(() => {
+    const saved = getSavedQuotationReferences()[getReferenceCompany(template)];
+    setLastUsedReference(saved?.reference ?? null);
+    setReferenceSequence(saved ? String(Math.min(saved.sequence + 1, 999)).padStart(3, "0") : "");
+  }, [template]);
 
   const filteredInventory = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase();
@@ -165,6 +198,10 @@ export default function QuotationPage() {
       setError(referencePrefix === null ? "Enter the quotation reference." : "Enter the quotation sequence number.");
       return;
     }
+    if (lastUsedReference && quotationReference.trim().toLocaleLowerCase() === lastUsedReference.toLocaleLowerCase()) {
+      setError(`This reference was used most recently for this company (${lastUsedReference}). Use the next number instead.`);
+      return;
+    }
 
     const payload: QuotationGenerateDto = {
       template,
@@ -204,6 +241,11 @@ export default function QuotationPage() {
         exportDestination,
         user?.nameUse || user?.name || "Unknown user"
       );
+      const savedReference = saveQuotationReference(previewPayload.template, previewPayload.ref);
+      if (savedReference && getReferenceCompany(template) === getReferenceCompany(previewPayload.template)) {
+        setLastUsedReference(savedReference.reference);
+        setReferenceSequence(String(Math.min(savedReference.sequence + 1, 999)).padStart(3, "0"));
+      }
       if (result.destination === "synology") {
         setExportMessage(`${result.fileName} saved to the Synology Quotation folder.`);
         return;
@@ -305,6 +347,7 @@ export default function QuotationPage() {
                     <input required maxLength={50} value={manualReference} onChange={(e) => setManualReference(e.target.value)} placeholder="Enter quotation reference" className={fieldClass} />
                   )}
                   <span className="mt-1 block text-xs font-normal text-slate-400">{referencePrefix === null ? "Enter the complete reference manually for this template." : "The date-based prefix is automatic; enter the 3-digit sequence."}</span>
+                  {lastUsedReference && <span className="mt-1 block text-xs font-medium text-slate-500">Last used for this company: <span className="font-semibold text-slate-700">{lastUsedReference}</span></span>}
                 </label>
                 <label className="text-sm font-medium text-slate-700">Customer name
                   <input required maxLength={200} value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Company or customer name" className={fieldClass} />

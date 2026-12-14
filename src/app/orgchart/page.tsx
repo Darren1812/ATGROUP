@@ -32,7 +32,7 @@ const FIRST_TWO_LEVEL_NAMES = /(cheong\s+yan\s+kiet|boon\s+yee\s+kuan|phang\s+ye
 const SOFTWARE_ENGINEER_POSITION = /software\s+engineer/i;
 const FINANCE_ADMIN_POSITIONS = /^(administrative\s+(executive|assistant)|assistant\s+administrative\s+executive)$/i;
 const DISPLAY_ORDER: Record<string, string[]> = {
-  "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "IQLIAH", "HANNAH", "HUSNA", "LILY", "AINA", "HUSNI", "SIM", "MICHAEL", "KEITH", "IKHWAN"],
+  "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "HANNAH", "IQLIAH", "HUSNA", "LILY", "AINA", "HUSNI", "SIM", "MICHAEL", "KEITH", "IKHWAN"],
   "Finance & Administration": ["MELISA", "ATIKAH", "ZATI", "ZIRA", "AQILAH", "SITI"],
   Logistics: ["DARWIN", "NAHFIZ", "AKMAL"],
   "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI"],
@@ -90,20 +90,16 @@ async function loadChartImage(svg: SVGSVGElement, a4Landscape = false) {
   });
   const viewBox = svg.viewBox.baseVal;
   const canvas = document.createElement("canvas");
-  canvas.width = a4Landscape ? 3508 : Math.ceil(viewBox.width * 2);
-  canvas.height = a4Landscape ? 2480 : Math.ceil(viewBox.height * 2);
+  canvas.width = a4Landscape ? 3508 : 2480;
+  canvas.height = a4Landscape ? 2480 : 3508;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image export is unavailable in this browser.");
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  if (a4Landscape) {
-    const scale = Math.min(canvas.width / viewBox.width, canvas.height / viewBox.height);
-    const drawWidth = viewBox.width * scale;
-    const drawHeight = viewBox.height * scale;
-    context.drawImage(image, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
-  } else {
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  }
+  const scale = Math.min(canvas.width / viewBox.width, canvas.height / viewBox.height);
+  const drawWidth = viewBox.width * scale;
+  const drawHeight = viewBox.height * scale;
+  context.drawImage(image, (canvas.width - drawWidth) / 2, (canvas.height - drawHeight) / 2, drawWidth, drawHeight);
   return canvas;
 }
 
@@ -170,8 +166,9 @@ function makePdf(jpegDataUrl: string, pixelWidth: number, pixelHeight: number) {
 
 async function makePowerPoint(png: Blob, pixelWidth: number, pixelHeight: number) {
   const zip = new JSZip();
-  const cx = 10692000;
-  const cy = 7560000;
+  const landscape = pixelWidth > pixelHeight;
+  const cx = landscape ? 10692000 : 7560000;
+  const cy = landscape ? 7560000 : 10692000;
   const pngBytes = await png.arrayBuffer();
   const xml = (value: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${value}`;
 
@@ -315,18 +312,22 @@ export default function OrgChartPage() {
     const logistics = departments.find((section) => section.title === "Logistics");
     const software = departments.find((section) => section.title === "Software Engineer");
     const technical = departments.find((section) => section.title === "Technical & Engineering");
-    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false, rowStepOverride?: number) => {
+    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false, rowStepOverride?: number, firstRowColumns = columns) => {
       if (!section?.people.length) return { svg: "", height: 0 };
       const memberGap = 1; // Horizontal space between members in each department.
       const contentWidth = columns * tileWidth + (columns - 1) * memberGap;
       const startX = alignMembersLeft ? x : x + (width - contentWidth) / 2;
-      const rows = Math.ceil(section.people.length / columns);
+      const rows = section.people.length <= firstRowColumns
+        ? 1
+        : 1 + Math.ceil((section.people.length - firstRowColumns) / columns);
       const titleY = y + 22;
       const heading = `<path d="M ${x} ${titleY + 8} H ${x + width}" stroke="#444" stroke-width="1.5"/><rect x="${x}" y="${titleY - 12}" width="${width}" height="26" fill="#fff"/><text x="${titleCenterX ?? x + width / 2}" y="${titleY + 8}" text-anchor="middle" font-size="18" font-weight="700" fill="#35358b" font-family="Arial, sans-serif">${escapeXml(section.title.toUpperCase())}</text>`;
       const rowStep = rowStepOverride ?? Math.max(260, photoSize + 125);
       const cards = section.people.map((person, index) => {
-        const cardX = startX + (index % columns) * (tileWidth + memberGap);
-        const cardY = y + 45 + Math.floor(index / columns) * rowStep;
+        const row = index < firstRowColumns ? 0 : 1 + Math.floor((index - firstRowColumns) / columns);
+        const column = index < firstRowColumns ? index : (index - firstRowColumns) % columns;
+        const cardX = startX + column * (tileWidth + memberGap);
+        const cardY = y + 45 + row * rowStep;
         return renderPerson(person, cardX, cardY, tileWidth, photoSize, `${suffix}-${index}`, person.position || "");
       }).join("");
       return { svg: `${heading}${cards}`, height: 45 + rows * rowStep };
@@ -357,7 +358,7 @@ export default function OrgChartPage() {
     }
 
     const firstY = 620;
-    const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, USER_PHOTO_SIZE, "sales", 350, true);
+    const salesSvg = sectionSvg(sales, 55, firstY, 900, 5, 170, USER_PHOTO_SIZE, "sales", 350, true, undefined, 4);
     const financeX = 1061.5; // Align the member-card right edge with the Technician grid.
     const financeSvg = sectionSvg(finance, financeX, firstY, 545, 3, 175, USER_PHOTO_SIZE, "finance", ADMIN_CENTER);
     const secondY = firstY + Math.max(salesSvg.height, financeSvg.height, 185) + 30;
@@ -378,7 +379,7 @@ export default function OrgChartPage() {
     if (!svgRef.current) return;
     setExporting(format);
     try {
-      const canvas = await loadChartImage(svgRef.current, true);
+      const canvas = await loadChartImage(svgRef.current, orientation === "horizontal");
       if (format === "png") {
         saveBlob(await canvasPng(canvas), "AT_Group_Organization_Chart.png");
       } else if (format === "pdf") {
@@ -403,7 +404,7 @@ export default function OrgChartPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600"><Network size={15}/> People & Structure</div>
               <h1 className="mt-1 text-2xl font-bold text-slate-900">Organization Chart</h1>
-              <p className="mt-1 text-sm text-slate-500">Switch layouts and export the chart as one landscape A4 page or slide.</p>
+              <p className="mt-1 text-sm text-slate-500">Switch layouts and export a single A4 page or slide in the matching orientation.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 p-1" aria-label="Organization chart layout">
