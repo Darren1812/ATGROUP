@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ArrowDownToLine, Eye, FileText, LoaderCircle, PackagePlus, Search, Trash2, X } from "lucide-react";
 import { listInventory, QuotationInventory } from "@/lib/quotationInventoryApi";
-import { generateQuotation, previewQuotation, type QuotationGenerateDto } from "@/lib/quotationApi";
+import { generateQuotation, getLastQuotationReference, previewQuotation, reserveQuotationReference, type QuotationGenerateDto } from "@/lib/quotationApi";
 import { useAuth } from "@/context/AuthContext";
 
 type QuotationLine = { inventoryId: number; qty: number; months: string };
@@ -24,32 +24,6 @@ function money(value: number | null | undefined) {
 
 function getReferenceCompany(template: QuotationGenerateDto["template"]) {
   return template.replace(/_(RENT|PURCHASE)$/, "");
-}
-
-type SavedQuotationReference = { reference: string; sequence: number };
-const QUOTATION_REFERENCE_STORAGE_KEY = "marketing-quotation-last-reference-v1";
-
-function getSavedQuotationReferences(): Record<string, SavedQuotationReference> {
-  try {
-    const saved = window.localStorage.getItem(QUOTATION_REFERENCE_STORAGE_KEY);
-    return saved ? JSON.parse(saved) as Record<string, SavedQuotationReference> : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveQuotationReference(template: QuotationGenerateDto["template"], reference: string) {
-  const match = reference.match(/(\d{1,3})$/);
-  if (!match) return null;
-  const saved = getSavedQuotationReferences();
-  const entry = { reference, sequence: Number(match[1]) };
-  saved[getReferenceCompany(template)] = entry;
-  try {
-    window.localStorage.setItem(QUOTATION_REFERENCE_STORAGE_KEY, JSON.stringify(saved));
-  } catch {
-    // Keep quotation export working when browser storage is unavailable.
-  }
-  return entry;
 }
 
 function getReferencePrefix(template: QuotationGenerateDto["template"], date: string): string | null {
@@ -126,12 +100,6 @@ export default function QuotationPage() {
     return () => URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  useEffect(() => {
-    const saved = getSavedQuotationReferences()[getReferenceCompany(template)];
-    setLastUsedReference(saved?.reference ?? null);
-    setReferenceSequence(saved ? String(Math.min(saved.sequence + 1, 999)).padStart(3, "0") : "");
-  }, [template]);
-
   const filteredInventory = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase();
     if (!query) return inventory.slice(0, 80);
@@ -157,6 +125,24 @@ export default function QuotationPage() {
     const monthMultiplier = isRental && Number.isInteger(months) && months > 0 ? months : 1;
     return sum + (line.item?.listPrice ?? 0) * line.qty * monthMultiplier;
   }, 0);
+
+  useEffect(() => {
+    if (referencePrefix === null) {
+      setLastUsedReference(null);
+      return;
+    }
+    let active = true;
+    getLastQuotationReference(getReferenceCompany(template), referencePrefix)
+      .then((saved) => {
+        if (!active) return;
+        setLastUsedReference(saved.reference);
+        setReferenceSequence(saved.sequenceNo == null ? "" : String(Math.min(saved.sequenceNo + 1, 999)).padStart(3, "0"));
+      })
+      .catch((err) => {
+        if (active) setExportError(err instanceof Error ? err.message : "Unable to load shared quotation numbering.");
+      });
+    return () => { active = false; };
+  }, [template, date, referencePrefix]);
 
   function addItem(item: QuotationInventory) {
     setLines((current) => [...current, { inventoryId: item.id, qty: 1, months: "-" }]);
@@ -198,11 +184,6 @@ export default function QuotationPage() {
       setError(referencePrefix === null ? "Enter the quotation reference." : "Enter the quotation sequence number.");
       return;
     }
-    if (lastUsedReference && quotationReference.trim().toLocaleLowerCase() === lastUsedReference.toLocaleLowerCase()) {
-      setError(`This reference was used most recently for this company (${lastUsedReference}). Use the next number instead.`);
-      return;
-    }
-
     const payload: QuotationGenerateDto = {
       template,
       customerName: customerName.trim(),
@@ -235,17 +216,26 @@ export default function QuotationPage() {
     setExportMessage(null);
     setExporting(format);
     try {
+      const reservePrefix = getReferencePrefix(previewPayload.template, previewPayload.date);
+      if (reservePrefix !== null) {
+        const match = previewPayload.ref.match(/(\d{1,3})$/);
+        if (!match) throw new Error("Enter a valid 1–3 digit quotation sequence number.");
+        await reserveQuotationReference({
+          companyTemplate: getReferenceCompany(previewPayload.template),
+          referencePrefix: reservePrefix,
+          sequenceNo: Number(match[1]),
+          fullReference: previewPayload.ref,
+          createdBy: user?.nameUse || user?.name || "Unknown user",
+        });
+        setLastUsedReference(previewPayload.ref);
+        setReferenceSequence(String(Math.min(Number(match[1]) + 1, 999)).padStart(3, "0"));
+      }
       const result = await generateQuotation(
         previewPayload,
         format,
         exportDestination,
         user?.nameUse || user?.name || "Unknown user"
       );
-      const savedReference = saveQuotationReference(previewPayload.template, previewPayload.ref);
-      if (savedReference && getReferenceCompany(template) === getReferenceCompany(previewPayload.template)) {
-        setLastUsedReference(savedReference.reference);
-        setReferenceSequence(String(Math.min(savedReference.sequence + 1, 999)).padStart(3, "0"));
-      }
       if (result.destination === "synology") {
         setExportMessage(`${result.fileName} saved to the Synology Quotation folder.`);
         return;
@@ -259,6 +249,14 @@ export default function QuotationPage() {
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
+      const reservePrefix = getReferencePrefix(previewPayload.template, previewPayload.date);
+      if (reservePrefix !== null) {
+        try {
+          const latest = await getLastQuotationReference(getReferenceCompany(previewPayload.template), reservePrefix);
+          setLastUsedReference(latest.reference);
+          setReferenceSequence(latest.sequenceNo == null ? "" : String(Math.min(latest.sequenceNo + 1, 999)).padStart(3, "0"));
+        } catch { /* Keep the original export/reservation error visible. */ }
+      }
       setExportError(err instanceof Error ? err.message : "Unable to export the quotation.");
     } finally {
       setExporting(null);

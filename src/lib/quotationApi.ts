@@ -17,6 +17,41 @@ export type QuotationExportResult =
   | { destination: "download"; blob: Blob; fileName: string }
   | { destination: "synology"; fileName: string };
 
+export type QuotationReferenceState = {
+  reference: string | null;
+  sequenceNo: number | null;
+};
+
+export async function getLastQuotationReference(companyTemplate: string, referencePrefix: string): Promise<QuotationReferenceState> {
+  const params = new URLSearchParams({ companyTemplate, referencePrefix });
+  const response = await fetch(`${API_URL}/api/quotation/references/last?${params}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Unable to load the last quotation reference (${response.status}).`);
+  return response.json() as Promise<QuotationReferenceState>;
+}
+
+export async function reserveQuotationReference(input: {
+  companyTemplate: string;
+  referencePrefix: string;
+  sequenceNo: number;
+  fullReference: string;
+  createdBy: string;
+}) {
+  const response = await fetch(`${API_URL}/api/quotation/references/reserve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (response.status === 409) throw new Error("This quotation reference was just used by another user. The latest number has been refreshed; please preview again.");
+  if (!response.ok) {
+    let message = `Unable to reserve the quotation reference (${response.status}).`;
+    try {
+      const body = await response.json();
+      message = body.message ?? body.title ?? message;
+    } catch { /* Keep the HTTP status message. */ }
+    throw new Error(message);
+  }
+}
+
 async function readFileResponse(response: Response, fallbackName: string, action: string) {
   if (!response.ok) {
     let message = `${action} failed (${response.status}).`;
