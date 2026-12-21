@@ -358,12 +358,7 @@ export const ATP_ADDRESS = [
       "142A, JALAN LAYANG 16,\nTAMAN PERLING,\n81200 JOHOR BAHRU, JOHOR.",
   },
   {
-    name: "MELAKA-ATP",
-    address:
-      "49, Jalan TU 40,\n75450 Ayer Keroh, Melaka",
-  },
-  {
-    name: "MELAKA-ASN",
+    name: "MELAKA",
     address:
       "49, Jalan TU 40,\n75450 Ayer Keroh, Melaka",
   },
