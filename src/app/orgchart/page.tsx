@@ -35,7 +35,7 @@ const DISPLAY_ORDER: Record<string, string[]> = {
   "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "HANNAH", "IQLIAH", "HUSNA", "LILY", "AINA", "HUSNI", "KIT", "MICHAEL", "KEITH", "IKHWAN"],
   "Finance & Administration": ["MELISA", "ATIKAH", "ZATI", "ZIRA", "AQILAH", "SITI"],
   Logistics: ["DARWIN", "NAHFIZ", "AKMAL"],
-  "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI", "HAIKAL", "LIM", "ALIFF", "RASHIED", "FAKRI"],
+  "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI", "RAZIF", "HAIKAL", "LIM", "ALIFF", "RASHIED", "FAKRI"],
 };
 
 function departmentSection(department = "", position = "") {
