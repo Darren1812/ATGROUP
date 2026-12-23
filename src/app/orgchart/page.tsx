@@ -23,7 +23,7 @@ const DEPARTMENT_SECTIONS = [
   { title: "Sales & Marketing", color: "#d7ebdc", aliases: /sales|marketing/i },
   { title: "Finance & Administration", color: "#d9d9ef", aliases: /finance|admin|accounting|human resource|\bhr\b/i },
   { title: "Logistics", color: "#f1d8d4", aliases: /logistics/i },
-  { title: "Software Engineer", color: "#eee9c2", aliases: /software/i },
+  { title: "Software Engineering", color: "#eee9c2", aliases: /software/i },
   { title: "Technical & Engineering", color: "#d2e8ed", aliases: /technician/i },
 ];
 
@@ -32,10 +32,10 @@ const FIRST_TWO_LEVEL_NAMES = /(cheong\s+yan\s+kiet|boon\s+yee\s+kuan|phang\s+ye
 const SOFTWARE_ENGINEER_POSITION = /software\s+engineer/i;
 const FINANCE_ADMIN_POSITIONS = /^(administrative\s+(executive|assistant)|assistant\s+administrative\s+executive)$/i;
 const DISPLAY_ORDER: Record<string, string[]> = {
-  "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "HANNAH", "IQLIAH", "HUSNA", "LILY", "AINA", "HUSNI", "SIM", "MICHAEL", "KEITH", "IKHWAN"],
+  "Sales & Marketing": ["KHLOE", "SONIA", "SYAFIQAH", "LIAH", "HANNAH", "IQLIAH", "HUSNA", "LILY", "AINA", "HUSNI", "KIT", "MICHAEL", "KEITH", "IKHWAN"],
   "Finance & Administration": ["MELISA", "ATIKAH", "ZATI", "ZIRA", "AQILAH", "SITI"],
   Logistics: ["DARWIN", "NAHFIZ", "AKMAL"],
-  "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI"],
+  "Technical & Engineering": ["JAMES", "MIKE", "FAUZAN", "IRWAN", "ANIQ", "ILYAS", "RAZHAN", "KHAN", "ISMAIL", "REDHA", "SAFUAN", "ZAKARIA", "RAZIE", "ASYRAF", "SYAFIQ", "WAN", "AMIRUL", "RAZALI", "HAIKAL", "LIM", "ALIFF", "RASHIED", "FAKRI"],
 };
 
 function departmentSection(department = "", position = "") {
@@ -80,7 +80,7 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
-async function loadChartImage(svg: SVGSVGElement, a4Landscape = false) {
+async function loadChartImage(svg: SVGSVGElement, horizontal = false) {
   const markup = new XMLSerializer().serializeToString(svg);
   const image = new Image();
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
@@ -90,12 +90,14 @@ async function loadChartImage(svg: SVGSVGElement, a4Landscape = false) {
   });
   const viewBox = svg.viewBox.baseVal;
   const canvas = document.createElement("canvas");
-  canvas.width = a4Landscape ? 3508 : 2480;
-  canvas.height = a4Landscape ? 2480 : 3508;
+  canvas.width = horizontal ? 3840 : 2480;
+  canvas.height = horizontal ? 2160 : 3508;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Image export is unavailable in this browser.");
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
   const scale = Math.min(canvas.width / viewBox.width, canvas.height / viewBox.height);
   const drawWidth = viewBox.width * scale;
   const drawHeight = viewBox.height * scale;
@@ -124,8 +126,9 @@ function makePdf(jpegDataUrl: string, pixelWidth: number, pixelHeight: number) {
   const base64 = jpegDataUrl.split(",")[1];
   const imageBytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
   const landscape = pixelWidth / pixelHeight > 1;
-  const pageWidth = landscape ? 1191 : 842;
-  const pageHeight = landscape ? 842 : 1191;
+  // PDF page dimensions are points (1/72 inch): A4 is 595.28 × 841.89 pt.
+  const pageWidth = landscape ? 960 : 595.28;
+  const pageHeight = landscape ? 540 : 841.89;
   const ratio = Math.min(pageWidth / pixelWidth, pageHeight / pixelHeight);
   const drawWidth = pixelWidth * ratio;
   const drawHeight = pixelHeight * ratio;
@@ -167,8 +170,8 @@ function makePdf(jpegDataUrl: string, pixelWidth: number, pixelHeight: number) {
 async function makePowerPoint(png: Blob, pixelWidth: number, pixelHeight: number) {
   const zip = new JSZip();
   const landscape = pixelWidth > pixelHeight;
-  const cx = landscape ? 10692000 : 7560000;
-  const cy = landscape ? 7560000 : 10692000;
+  const cx = landscape ? 12192000 : 7560000;
+  const cy = landscape ? 6858000 : 10692000;
   const pngBytes = await png.arrayBuffer();
   const xml = (value: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${value}`;
 
@@ -233,7 +236,7 @@ export default function OrgChartPage() {
     const named = (pattern: RegExp) => people.find((person) => pattern.test(person.name ?? "")) ?? null;
     const director = people.find((person) => matches(person, /group\s+director/i)) ?? named(/cheong\s+yan\s+kiet/i);
     const leadershipRoles = [
-      { title: "Operation Director", match: /operations?\s+director/i, nameFallback: /boon\s+yee\s+kuan/i, center: 350 },
+      { title: "Operations Director", match: /operations?\s+director/i, nameFallback: /boon\s+yee\s+kuan/i, center: 350 },
       { title: "Finance Manager", match: /finance\s+manager/i, nameFallback: /phang\s+ye(?:e)?\s+woon/i, center: 800 },
       { title: "Administrative Manager", match: /(administrative|admin)\s+manager/i, nameFallback: /wong\s+mei\s+jean/i, center: ADMIN_CENTER },
     ].map((role) => {
@@ -248,7 +251,7 @@ export default function OrgChartPage() {
         const position = (person.position ?? "").trim().replace(/\s+/g, " ");
         const displayName = (person.nameUse ?? "").trim();
         if (section.title === "Sales & Marketing" && /^marketing$/i.test(displayName)) return false;
-        if (section.title === "Software Engineer") return SOFTWARE_ENGINEER_POSITION.test(position);
+        if (section.title === "Software Engineering") return SOFTWARE_ENGINEER_POSITION.test(position);
         if (section.title === "Finance & Administration") {
           return section.aliases.test(person.department ?? "") && FINANCE_ADMIN_POSITIONS.test(position);
         }
@@ -268,93 +271,125 @@ export default function OrgChartPage() {
       }),
     })).filter((section) => section.people.length > 0);
 
-    const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string) => {
+    const renderPerson = (person: OrgPerson, x: number, y: number, tileWidth: number, photoSize: number, suffix: string, displayPosition?: string, compactHorizontal = false) => {
       const photoWidth = photoSize;
       const photoHeight = photoSize + 30;
       const photoX = (tileWidth - photoWidth) / 2;
       const displayName = (person.nameUse?.trim() || "Unnamed").toLocaleUpperCase();
-      const nameLines = wrapWords(displayName, 24, 2);
+      const nameLines = wrapWords(displayName, compactHorizontal ? 12 : 24, 2);
       const photo = person.photo
         ? `<clipPath id="clip-${person.id}-${suffix}"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}"/></clipPath><image href="${person.photo}" x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" preserveAspectRatio="none" clip-path="url(#clip-${person.id}-${suffix})"/>`
         : `<rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/><text x="${tileWidth / 2}" y="${photoHeight / 2 + 13}" text-anchor="middle" font-size="36" font-weight="700" fill="#555" font-family="Arial, sans-serif">${escapeXml(displayName.trim().charAt(0).toUpperCase() || "?")}</text>`;
       const nameY = photoHeight + 21;
-      const name = nameLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + index * 19}" text-anchor="middle" font-size="15" font-weight="700" fill="#172554" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
+      const nameFontSize = compactHorizontal ? 16 : 15;
+      const name = nameLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + index * 19}" text-anchor="middle" font-size="${nameFontSize}" font-weight="700" fill="#172554" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
       const positionMaxChars = tileWidth >= 200 ? 24 : Math.max(10, Math.floor(tileWidth / 12));
+      const positionFontSize = compactHorizontal ? 15 : 16;
       const positionLines = displayPosition ? wrapWords(displayPosition.trim().toLocaleUpperCase(), positionMaxChars, 2) : [];
-      const position = positionLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + nameLines.length * 19 + 3 + index * 19}" text-anchor="middle" font-size="16" font-weight="700" fill="#3730a3" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
+      const position = positionLines.map((line, index) => `<text x="${tileWidth / 2}" y="${nameY + nameLines.length * 19 + 3 + index * 19}" text-anchor="middle" font-size="${positionFontSize}" font-weight="700" fill="#3730a3" font-family="Arial, sans-serif">${escapeXml(line)}</text>`).join("");
       return `<g transform="translate(${x} ${y})"><rect x="${photoX}" y="0" width="${photoWidth}" height="${photoHeight}" fill="#e6e6e6"/>${photo}${name}${position}</g>`;
     };
 
     const isHorizontal = orientation === "horizontal";
-    const chartWidth = isHorizontal ? 2970 : CHART_WIDTH;
-    const heading = `<path d="M 20 18 V 78" stroke="#ef1b13" stroke-width="16"/><text x="46" y="57" font-size="48" font-weight="700" fill="#e62118" font-family="Georgia, serif">MEET OUR TEAM</text><text x="48" y="88" font-size="22" fill="#d5221b" font-family="Arial, sans-serif">Meet the people who built the company’s success</text>`;
-    const topY = isHorizontal ? 110 : 110;
-    const secondPhotoY = isHorizontal ? 370 : 380;
-    const leaderCenters = isHorizontal ? [650, 1485, 2320] : [350, 800, ADMIN_CENTER];
+    const leaderPhotoSize = isHorizontal ? 150 : USER_PHOTO_SIZE;
+    const technicalMemberCount = departments.find((section) => section.title === "Technical & Engineering")?.people.length ?? 0;
+    const horizontalTechnicalColumns = 9 + Math.ceil(Math.max(0, technicalMemberCount - 18) / 2);
+    const horizontalTechnicalContentWidth = horizontalTechnicalColumns * 125 + (horizontalTechnicalColumns - 1) * 35;
+    const horizontalTechnicalWidth = horizontalTechnicalContentWidth + 25;
+    const chartWidth = isHorizontal ? Math.max(2970, horizontalTechnicalWidth + 975) : CHART_WIDTH;
+    const headingOffsetY = isHorizontal ? 40 : 24; // Keep the title lower with balanced portrait-page padding.
+    const heading = `<path d="M 20 ${18 + headingOffsetY} V ${(isHorizontal ? 90 : 78) + headingOffsetY}" stroke="#ef1b13" stroke-width="${isHorizontal ? 20 : 16}"/><text x="46" y="${(isHorizontal ? 60 : 57) + headingOffsetY}" font-size="${isHorizontal ? 60 : 48}" font-weight="700" fill="#e62118" font-family="Georgia, serif">MEET OUR TEAM</text><text x="48" y="${(isHorizontal ? 96 : 88) + headingOffsetY}" font-size="${isHorizontal ? 26 : 22}" fill="#d5221b" font-family="Arial, sans-serif">Meet the people who built the company’s success</text>`;
+    const topY = isHorizontal ? 80 : 110;
+    const secondPhotoY = isHorizontal ? 350 : 380;
+    const leaderCenters = isHorizontal ? [650, chartWidth / 2, chartWidth - 650] : [350, 800, ADMIN_CENTER];
     const directorCenter = chartWidth / 2;
     const adminCenter = leaderCenters[2];
     const leaderRailY = secondPhotoY - 15;
-    const topPhotoBottom = topY + USER_PHOTO_SIZE + 30;
-    const directorStemY = topPhotoBottom + 30;
-    const leadersEndY = secondPhotoY + 165 + 21 + 38;
+    const topPhotoBottom = topY + leaderPhotoSize + 30;
+    const directorStemY = topPhotoBottom + 21 + 19 + 3 + 20;
+    const leadersEndY = secondPhotoY + leaderPhotoSize + 30 + 21 + 38;
     const directorSvg = director
-      ? renderPerson(director, directorCenter - TILE_WIDTH / 2, topY, TILE_WIDTH, USER_PHOTO_SIZE, "group-director", "Group Director")
+      ? renderPerson(director, directorCenter - TILE_WIDTH / 2, topY, TILE_WIDTH, leaderPhotoSize, "group-director", "Group Director", isHorizontal)
       : `<text x="${directorCenter}" y="200" text-anchor="middle" font-size="18" fill="#64748b" font-family="Arial, sans-serif">Group Director not found</text>`;
     const connectors = `<path d="M ${directorCenter} ${directorStemY} V ${leaderRailY} H ${leaderCenters[0]} M ${directorCenter} ${leaderRailY} H ${adminCenter} M ${leaderCenters[0]} ${leaderRailY} V ${secondPhotoY - 5} M ${leaderCenters[1]} ${leaderRailY} V ${secondPhotoY - 5} M ${adminCenter} ${leaderRailY} V ${secondPhotoY - 5}" fill="none" stroke="#333" stroke-width="2"/>`;
     const roleSvg = leadershipRoles.map((role, roleIndex) => {
       const cards = role.people.length
-        ? role.people.map((person, index) => renderPerson(person, leaderCenters[roleIndex] - 115, secondPhotoY + index * 220, TILE_WIDTH, USER_PHOTO_SIZE, `lead-${roleIndex}-${index}`, role.title.toUpperCase())).join("")
+        ? role.people.map((person, index) => renderPerson(person, leaderCenters[roleIndex] - 115, secondPhotoY + index * 220, TILE_WIDTH, leaderPhotoSize, `lead-${roleIndex}-${index}`, role.title.toUpperCase(), isHorizontal)).join("")
         : `<text x="${leaderCenters[roleIndex]}" y="${secondPhotoY + 70}" text-anchor="middle" font-size="13" fill="#64748b" font-family="Arial, sans-serif">${escapeXml(role.title)}</text>`;
       return cards;
     }).join("");
     const sales = departments.find((section) => section.title === "Sales & Marketing");
     const finance = departments.find((section) => section.title === "Finance & Administration");
     const logistics = departments.find((section) => section.title === "Logistics");
-    const software = departments.find((section) => section.title === "Software Engineer");
+    const software = departments.find((section) => section.title === "Software Engineering");
     const technical = departments.find((section) => section.title === "Technical & Engineering");
-    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false, rowStepOverride?: number, firstRowColumns = columns) => {
+    const sectionSvg = (section: typeof DEPARTMENT_SECTIONS[number] & { people: OrgPerson[] } | undefined, x: number, y: number, width: number, columns: number, tileWidth: number, photoSize: number, suffix: string, titleCenterX?: number, alignMembersLeft = false, rowStepOverride?: number, firstRowColumns = columns, memberGap = 1, centerFirstRow = false, appendToRightAfter?: number) => {
       if (!section?.people.length) return { svg: "", height: 0 };
-      const memberGap = 1; // Horizontal space between members in each department.
       const contentWidth = columns * tileWidth + (columns - 1) * memberGap;
       const startX = alignMembersLeft ? x : x + (width - contentWidth) / 2;
-      const rows = section.people.length <= firstRowColumns
-        ? 1
-        : 1 + Math.ceil((section.people.length - firstRowColumns) / columns);
+      const appendRows = isHorizontal ? 2 : 3;
+      const rows = appendToRightAfter
+        ? Math.min(appendRows, Math.max(1, Math.ceil(section.people.length / 9)))
+        : section.people.length <= firstRowColumns
+          ? 1
+          : 1 + Math.ceil((section.people.length - firstRowColumns) / columns);
       const titleY = y + 22;
-      const heading = `<path d="M ${x} ${titleY + 8} H ${x + width}" stroke="#444" stroke-width="1.5"/><rect x="${x}" y="${titleY - 12}" width="${width}" height="26" fill="#fff"/><text x="${titleCenterX ?? x + width / 2}" y="${titleY + 8}" text-anchor="middle" font-size="18" font-weight="700" fill="#35358b" font-family="Arial, sans-serif">${escapeXml(section.title.toUpperCase())}</text>`;
+      const titleFontSize = isHorizontal && section.title === "Software Engineering" ? 17 : isHorizontal ? 20 : 18;
+      const heading = `<path d="M ${x} ${titleY + 8} H ${x + width}" stroke="#444" stroke-width="1.5"/><rect x="${x}" y="${titleY - 12}" width="${width}" height="26" fill="#fff"/><text x="${titleCenterX ?? x + width / 2}" y="${titleY + 8}" text-anchor="middle" font-size="${titleFontSize}" font-weight="700" fill="#35358b" font-family="Arial, sans-serif">${escapeXml(section.title.toUpperCase())}</text>`;
       const rowStep = rowStepOverride ?? Math.max(260, photoSize + 125);
+      const firstRowWidth = firstRowColumns * tileWidth + (firstRowColumns - 1) * memberGap;
+      const firstRowStartX = (titleCenterX ?? x + width / 2) - firstRowWidth / 2;
       const cards = section.people.map((person, index) => {
-        const row = index < firstRowColumns ? 0 : 1 + Math.floor((index - firstRowColumns) / columns);
-        const column = index < firstRowColumns ? index : (index - firstRowColumns) % columns;
-        const cardX = startX + column * (tileWidth + memberGap);
+        const row = appendToRightAfter
+          ? index < appendToRightAfter ? Math.floor(index / 9) : (index - appendToRightAfter) % appendRows
+          : index < firstRowColumns ? 0 : 1 + Math.floor((index - firstRowColumns) / columns);
+        const column = appendToRightAfter
+          ? index < appendToRightAfter ? index % 9 : 9 + Math.floor((index - appendToRightAfter) / appendRows)
+          : index < firstRowColumns ? index : (index - firstRowColumns) % columns;
+        const cardX = (centerFirstRow && row === 0 ? firstRowStartX : startX) + column * (tileWidth + memberGap);
         const cardY = y + 45 + row * rowStep;
-        return renderPerson(person, cardX, cardY, tileWidth, photoSize, `${suffix}-${index}`, person.position || "");
+        return renderPerson(person, cardX, cardY, tileWidth, photoSize, `${suffix}-${index}`, person.position || "", isHorizontal);
       }).join("");
       return { svg: `${heading}${cards}`, height: 45 + rows * rowStep };
     };
     if (isHorizontal) {
-      const firstY = 650;
-      const compactPhoto = 82;
-      const rowStep = 208;
-      const salesSvg = sectionSvg(sales, 35, firstY, 730, 4, 178, compactPhoto, "h-sales", undefined, false, rowStep);
-      const logisticsSvg = sectionSvg(logistics, 790, firstY, 360, 3, 118, compactPhoto, "h-logistics", undefined, false, rowStep);
-      const softwareSvg = sectionSvg(software, 1170, firstY, 205, 1, 185, compactPhoto, "h-software", undefined, false, rowStep);
-      const technicalSvg = sectionSvg(technical, 1395, firstY, 1000, 6, 165, compactPhoto, "h-technical", undefined, false, rowStep);
-      const financeSvg = sectionSvg(finance, 2410, firstY, 520, 3, 170, compactPhoto, "h-finance", undefined, false, rowStep);
+      const firstY = 600;
+      const compactPhoto = 145;
+      const rowStep = 250;
+      const salesX = 130;
+      const salesWidth = 1565;
+      const financeWidth = 950;
+      const financeX = leaderCenters[2] - financeWidth / 2;
+      const lowerY = firstY + 45 + rowStep + 285;
+      const lowerTitleY = lowerY + 10;
+      const salesSvg = sectionSvg(sales, salesX, firstY, salesWidth, 10, 125, compactPhoto, "h-sales", leaderCenters[0], false, rowStep, 4, 35, true);
+      const financeSvg = sectionSvg(finance, financeX, firstY, financeWidth, 6, 125, compactPhoto, "h-finance", undefined, false, rowStep, 6, 35);
+      const technicalWidth = horizontalTechnicalWidth;
+      const technicalX = chartWidth - 140 - technicalWidth;
+      const softwareX = technicalX - 300;
+      const logisticsX = softwareX - 485;
+      const logisticsWidth = 460;
+      const softwareWidth = 270;
+      const logisticsSvg = sectionSvg(logistics, logisticsX, lowerY, logisticsWidth, 3, 125, compactPhoto, "h-logistics", undefined, false, rowStep, 3, 42);
+      const softwareSvg = sectionSvg(software, softwareX, lowerY, softwareWidth, 1, 125, compactPhoto, "h-software", undefined, false, rowStep);
+      const technicalSvg = sectionSvg(technical, technicalX, lowerY, technicalWidth, horizontalTechnicalColumns, 125, compactPhoto, "h-technical", undefined, false, rowStep, horizontalTechnicalColumns, 35, false, 18);
       const departmentsSvg = `${salesSvg.svg}${financeSvg.svg}${logisticsSvg.svg}${softwareSvg.svg}${technicalSvg.svg}`;
-      const leaderEndY = secondPhotoY + USER_PHOTO_SIZE + 30 + 21 + 38;
-      const deptTitleY = firstY + 22;
+      const leaderEndY = secondPhotoY + leaderPhotoSize + 30 + 21 + 38;
       const opCenter = leaderCenters[0];
-      const branchX1 = 400;
-      const branchX2 = 1895;
-      const departmentRailY = leaderEndY + 10;
-      const titleBottomY = deptTitleY + 8;
-      const financeCenter = 2670;
-      const financeRailY = departmentRailY + 28;
-      const deptConnectors = `<path d="M ${opCenter} ${leaderEndY + 10} V ${departmentRailY} H ${branchX2} M ${branchX1} ${departmentRailY} V ${titleBottomY} M 970 ${departmentRailY} V ${titleBottomY} M 1272 ${departmentRailY} V ${titleBottomY} M ${branchX2} ${departmentRailY} V ${titleBottomY} M ${adminCenter} ${leaderEndY + 10} V ${financeRailY} H ${financeCenter} V ${titleBottomY}" fill="none" stroke="#333" stroke-width="1.5"/>`;
-      const sectionsHeight = Math.max(salesSvg.height, financeSvg.height, logisticsSvg.height, softwareSvg.height, technicalSvg.height);
-      const height = firstY + sectionsHeight + 90;
-      return { width: chartWidth, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${height}" viewBox="0 0 ${chartWidth} ${height}"><rect width="100%" height="100%" fill="#fff"/>${heading}${directorSvg}${connectors}${roleSvg}${deptConnectors}${departmentsSvg}</svg>` };
+      const financeCenter = financeX + financeWidth / 2;
+      const logisticsCenter = logisticsX + logisticsWidth / 2;
+      const softwareCenter = softwareX + softwareWidth / 2;
+      const technicalCenter = technicalX + technicalWidth / 2;
+      const lowerRailY = lowerY - 10;
+      const upperTitleY = firstY + 10;
+      const lowerBranchX = salesX + salesWidth + 50;
+      const lowerBranchStartY = leaderEndY + 15;
+      const deptConnectors = `<path d="M ${opCenter} ${leaderEndY + 10} V ${upperTitleY} M ${opCenter} ${lowerBranchStartY} H ${lowerBranchX} V ${lowerRailY} H ${logisticsCenter} M ${lowerBranchX} ${lowerRailY} H ${technicalCenter} M ${logisticsCenter} ${lowerRailY} V ${lowerTitleY} M ${softwareCenter} ${lowerRailY} V ${lowerTitleY} M ${technicalCenter} ${lowerRailY} V ${lowerTitleY} M ${adminCenter} ${leaderEndY + 10} V ${upperTitleY}" fill="none" stroke="#333" stroke-width="1.5"/>`;
+      const lowerSectionsHeight = Math.max(logisticsSvg.height, softwareSvg.height, technicalSvg.height);
+      const verticalPadding = 42;
+      const contentHeight = lowerY + lowerSectionsHeight + 20;
+      const height = contentHeight + verticalPadding * 2;
+      return { width: chartWidth, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${height}" viewBox="0 0 ${chartWidth} ${height}"><rect width="100%" height="100%" fill="#fff"/><g transform="translate(0 ${verticalPadding})">${heading}${directorSvg}${connectors}${roleSvg}${deptConnectors}${departmentsSvg}</g></svg>` };
     }
 
     const firstY = 620;
@@ -362,15 +397,22 @@ export default function OrgChartPage() {
     const financeX = 1061.5; // Align the member-card right edge with the Technician grid.
     const financeSvg = sectionSvg(finance, financeX, firstY, 545, 3, 175, USER_PHOTO_SIZE, "finance", ADMIN_CENTER);
     const secondY = firstY + Math.max(salesSvg.height, financeSvg.height, 185) + 30;
-    const logisticsSvg = sectionSvg(logistics, 55, secondY, 445, 3, 145, USER_PHOTO_SIZE, "logistics", undefined, true);
-    const softwareSvg = sectionSvg(software, 520, secondY, 190, 1, 150, USER_PHOTO_SIZE, "software");
-    const technicalSvg = sectionSvg(technical, 720, secondY, 880, 6, 145, USER_PHOTO_SIZE, "technical");
+    const logisticsSvg = sectionSvg(logistics, 35, secondY, 145, 1, 145, USER_PHOTO_SIZE, "logistics", undefined, true);
+    const softwareSvg = sectionSvg(software, 225, secondY, 150, 1, 150, USER_PHOTO_SIZE, "software");
+    const verticalTechnicalColumns = Math.max(6, Math.ceil((technical?.people.length ?? 0) / 3));
+    const verticalTechnicalWidth = verticalTechnicalColumns * 145 + (verticalTechnicalColumns - 1);
+    const technicalSvg = sectionSvg(technical, 425, secondY, verticalTechnicalWidth, verticalTechnicalColumns, 145, USER_PHOTO_SIZE, "technical");
     const contentHeight = Math.max(secondY + Math.max(logisticsSvg.height, softwareSvg.height, technicalSvg.height, 0) + 45, leadersEndY + 40);
     const topPadding = 42;
-    const height = contentHeight + topPadding;
+    const bottomPadding = topPadding;
+    const height = contentHeight + topPadding + bottomPadding;
     const departmentHeaderTop = firstY + 10;
     const lowerBranchX = (55 + 900 + financeX) / 2;
-    const departmentConnectors = `<path d="M 350 ${leadersEndY + 4} V ${departmentHeaderTop} M ${ADMIN_CENTER} ${leadersEndY + 4} V ${departmentHeaderTop} M 350 ${leadersEndY + 4} H ${lowerBranchX} V ${secondY} M 277.5 ${secondY} H 1160 M 277.5 ${secondY} V ${secondY + 10} M 615 ${secondY} V ${secondY + 10} M 1160 ${secondY} V ${secondY + 10}" fill="none" stroke="#333" stroke-width="1.5"/>`;
+    const logisticsCenter = 35 + 145 / 2;
+    const softwareCenter = 225 + 150 / 2;
+    const technicalCenter = 425 + verticalTechnicalWidth / 2;
+    const lowerBranchStartY = leadersEndY + 20;
+    const departmentConnectors = `<path d="M 350 ${leadersEndY + 4} V ${departmentHeaderTop} M ${ADMIN_CENTER} ${leadersEndY + 4} V ${departmentHeaderTop} M 350 ${lowerBranchStartY} H ${lowerBranchX} V ${secondY} M ${logisticsCenter} ${secondY} H ${technicalCenter} M ${logisticsCenter} ${secondY} V ${secondY + 10} M ${softwareCenter} ${secondY} V ${secondY + 10} M ${technicalCenter} ${secondY} V ${secondY + 10}" fill="none" stroke="#333" stroke-width="1.5"/>`;
     const departmentSvg = `${salesSvg.svg}${financeSvg.svg}${logisticsSvg.svg}${softwareSvg.svg}${technicalSvg.svg}`;
     return { width: chartWidth, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${chartWidth}" height="${height}" viewBox="0 0 ${chartWidth} ${height}"><rect width="100%" height="100%" fill="#fff"/>${heading}<g transform="translate(-25 ${topPadding})">${directorSvg}${connectors}${roleSvg}${departmentConnectors}${departmentSvg}</g></svg>` };
   }, [people, orientation]);
@@ -404,7 +446,7 @@ export default function OrgChartPage() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-indigo-600"><Network size={15}/> People & Structure</div>
               <h1 className="mt-1 text-2xl font-bold text-slate-900">Organization Chart</h1>
-              <p className="mt-1 text-sm text-slate-500">Switch layouts and export a single A4 page or slide in the matching orientation.</p>
+              <p className="mt-1 text-sm text-slate-500">Horizontal exports use 1920 × 1080 (16:9); vertical exports use A4 portrait.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <div className="inline-flex rounded-lg border border-slate-300 bg-slate-50 p-1" aria-label="Organization chart layout">
