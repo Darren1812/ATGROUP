@@ -33,4 +33,6 @@ export interface CompanyViewProps {
   onRemoveItem: (instanceId: string) => void;
   // 将 value 类型改为 any，使其既能接收普通字符串，也能接收 ModelConfig[] 数组
   onFieldChange: (instanceId: string, fieldKey: string, value: any) => void;
+  customerName?: string;
+  onCustomerNameChange?: (value: string) => void;
 }

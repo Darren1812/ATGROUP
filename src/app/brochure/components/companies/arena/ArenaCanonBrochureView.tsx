@@ -3,6 +3,12 @@
 import { CompanyViewProps } from "../../../types";
 import BrochureTemplateBoard from "../../BrochureTemplateBoard";
 
+const ALLOWED_TEMPLATES = [
+  "ARENA_NilaiTambahan_Coverpage.docx",
+  "Item_Coverpage.docx",
+  "SLA 2026.docx",
+];
+
 const TEMPLATE_ORDER: Record<string, number> = {
   NilaiTambahan: 1,
   Item_Coverpage: 2,
@@ -21,6 +27,7 @@ export default function ArenaCanonBrochureView(props: CompanyViewProps) {
       {...props}
       title='ARENA — Canon Brochure'
       subtitle='Choose which pages to include in this tender bundle.'
+      allowedTemplates={ALLOWED_TEMPLATES}
       templateOrder={TEMPLATE_ORDER}
       getDisplayName={(tpl) => {
         for (const [key, label] of Object.entries(DISPLAY_NAMES)) {

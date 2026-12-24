@@ -19,22 +19,22 @@ const KIND_STYLES: Record<
   { tab: string; icon: ReactNode; chip: string }
 > = {
   brochure: {
-    tab: "bg-indigo-600",
+    tab: "bg-gradient-to-r from-indigo-700 to-violet-600",
     icon: <BookOpen size={14} />,
     chip: "bg-indigo-50 text-indigo-600",
   },
   item: {
-    tab: "bg-emerald-600",
+    tab: "bg-gradient-to-r from-emerald-700 to-teal-600",
     icon: <LayoutGrid size={14} />,
     chip: "bg-emerald-50 text-emerald-600",
   },
   sla: {
-    tab: "bg-amber-500",
+    tab: "bg-gradient-to-r from-amber-600 to-orange-500",
     icon: <CalendarClock size={14} />,
     chip: "bg-amber-50 text-amber-600",
   },
   other: {
-    tab: "bg-slate-500",
+    tab: "bg-gradient-to-r from-slate-700 to-slate-600",
     icon: <FileText size={14} />,
     chip: "bg-slate-100 text-slate-600",
   },
@@ -68,6 +68,8 @@ export default function BrochureTemplateBoard({
   onAddItem,
   onRemoveItem,
   onFieldChange,
+  customerName: sharedCustomerName,
+  onCustomerNameChange,
   allowedTemplates,
   templateOrder = {},
   getDisplayName,
@@ -122,6 +124,11 @@ export default function BrochureTemplateBoard({
 
   // Sync customer name across every card that carries it (Brochure + SLA).
   const handleCustomerNameChange = (val: string) => {
+    if (onCustomerNameChange) {
+      onCustomerNameChange(val);
+      return;
+    }
+
     selectedItems.forEach((item) => {
       if (item.data["customername"] !== val) {
         onFieldChange(item.instanceId, "customername", val);
@@ -216,19 +223,25 @@ export default function BrochureTemplateBoard({
       .reduce((sum, item) => sum + (item.modelConfigs?.length || 0), 0);
 
   return (
-    <div className='space-y-6 max-w-5xl'>
-      {/* Board header */}
-      <div className='flex items-end justify-between border-b border-slate-200 pb-3'>
-        <div>
-          <h2 className='text-base font-bold text-slate-900'>{title}</h2>
-          {subtitle && <p className='text-xs text-slate-500 mt-0.5'>{subtitle}</p>}
+    <div className='mx-auto w-full max-w-6xl space-y-5'>
+      <div className='flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-6'>
+        <div className='flex items-start gap-4'>
+          <div className='flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm'>
+            <BookOpen size={19} />
+          </div>
+          <div>
+            <p className='text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600'>Document bundle</p>
+            <h2 className='mt-1 text-lg font-bold tracking-tight text-slate-900'>{title}</h2>
+            {subtitle && <p className='mt-1 text-sm text-slate-500'>{subtitle}</p>}
+          </div>
         </div>
-        <span className='text-xs font-medium text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full'>
-          {selectedCount} page{selectedCount === 1 ? "" : "s"} selected
-        </span>
+        <div className='inline-flex items-center gap-2 self-start rounded-xl border border-indigo-100 bg-indigo-50/70 px-3.5 py-2 sm:self-auto'>
+          <span className='text-xl font-bold leading-none text-indigo-700'>{selectedCount}</span>
+          <span className='text-xs font-semibold text-indigo-700'>page{selectedCount === 1 ? "" : "s"} selected</span>
+        </div>
       </div>
 
-      <div className='grid grid-cols-1 md:grid-cols-2 gap-5 items-start'>
+      <div className='grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:gap-5'>
         {sortedTemplates.map((tpl) => {
           const matchingItems = selectedItems.filter(
             (item) => item.templateName.endsWith(tpl) || item.templateName === tpl,
@@ -243,16 +256,16 @@ export default function BrochureTemplateBoard({
               {!isSelected ? (
                 <label
                   htmlFor={`toggle-${tpl}`}
-                  className='group flex items-center justify-between gap-3 cursor-pointer rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 shadow-sm transition-all hover:border-indigo-300 hover:shadow'
+                  className='group flex min-h-[76px] cursor-pointer items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-4 shadow-sm transition-all hover:border-indigo-300 hover:bg-indigo-50/30 hover:shadow-md'
                 >
                   <span className='flex items-center gap-3'>
-                    <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${style.chip}`}>
+                    <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${style.chip}`}>
                       {style.icon}
                     </span>
                     <span className='text-sm font-semibold text-slate-700'>{displayName}</span>
                   </span>
-                  <span className='flex items-center gap-1 text-xs font-medium text-indigo-600 opacity-0 transition-opacity group-hover:opacity-100'>
-                    <Plus size={14} /> Add
+                  <span className='flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors group-hover:bg-indigo-600 group-hover:text-white'>
+                    <Plus size={13} /> Add page
                   </span>
                   <input
                     id={`toggle-${tpl}`}
@@ -271,12 +284,12 @@ export default function BrochureTemplateBoard({
                   const isSLA = kind === "sla";
                   const configs: ModelConfig[] = item.modelConfigs || [];
                   const currentCustomerName =
-                    item.data["customername"] || item.data["customerName"] || "";
+                    sharedCustomerName ?? item.data["customername"] ?? item.data["customerName"] ?? "";
 
                   return (
                     <div
                       key={item.instanceId}
-                      className='rounded-xl border border-slate-200 bg-white shadow-md overflow-hidden'
+                      className='overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md'
                     >
                       {/* Header bar — color-coded per page type, doubles as the divider-tab motif */}
                       <div
@@ -288,18 +301,20 @@ export default function BrochureTemplateBoard({
                           {matchingItems.length > 1 ? ` #${index + 1}` : ""}
                         </span>
                         <div className='flex items-center gap-0.5'>
-                          <button
-                            type='button'
-                            onClick={() => onAddItem(tpl)}
-                            className='rounded p-1 hover:bg-white/20 transition-colors'
-                            title='Add another page'
-                          >
-                            <Plus size={15} />
-                          </button>
+                          {kind !== "sla" && (
+                            <button
+                              type='button'
+                              onClick={() => onAddItem(tpl)}
+                              className='rounded-lg p-1.5 transition-colors hover:bg-white/20'
+                              title='Add another page'
+                            >
+                              <Plus size={15} />
+                            </button>
+                          )}
                           <button
                             type='button'
                             onClick={() => onRemoveItem(item.instanceId)}
-                            className='rounded p-1 hover:bg-white/20 transition-colors'
+                            className='rounded-lg p-1.5 transition-colors hover:bg-white/20'
                             title='Remove this page'
                           >
                             <X size={15} />
@@ -307,7 +322,7 @@ export default function BrochureTemplateBoard({
                         </div>
                       </div>
 
-                      <div className='p-5 space-y-4'>
+                      <div className='space-y-4 p-5'>
                         {isNilaiTambahan && (
                           <>
                             <Field label='Customer name'>
@@ -368,6 +383,12 @@ export default function BrochureTemplateBoard({
                                 placeholder='e.g. QT260000000014931'
                                 className={inputCls}
                               />
+                            </Field>
+                            <Field label='Contract start date'>
+                              <input type='date' value={item.data["startDate"] || ""} onChange={(e) => onFieldChange(item.instanceId, "startDate", e.target.value)} className={inputCls} />
+                            </Field>
+                            <Field label='Duration (months)'>
+                              <input type='number' min={1} max={240} step={1} value={item.data["durationMonths"] || ""} onChange={(e) => onFieldChange(item.instanceId, "durationMonths", e.target.value)} placeholder='e.g. 20' className={inputCls} />
                             </Field>
                           </>
                         )}
@@ -536,9 +557,9 @@ export default function BrochureTemplateBoard({
 // --- shared field wrapper + input styles -----------------------------------
 
 const inputCls =
-  "w-full text-xs border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all";
+  "w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm text-slate-800 outline-none transition-all placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100";
 const selectCls =
-  "w-full text-xs border border-slate-300 rounded-md p-1.5 bg-white outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all";
+  "w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm text-slate-800 outline-none transition-all focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-100";
 
 function Field({
   label,
@@ -550,8 +571,8 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <div className='flex flex-col space-y-1'>
-      <label className={`font-semibold text-slate-700 ${compact ? "text-[11px]" : "text-xs"}`}>
+    <div className='flex flex-col space-y-1.5'>
+      <label className={`font-semibold tracking-wide text-slate-600 ${compact ? "text-[11px]" : "text-xs"}`}>
         {label}
       </label>
       {children}

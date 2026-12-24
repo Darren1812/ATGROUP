@@ -47,6 +47,7 @@ export default function BrochurePage() {
   const [downloadingZip, setDownloadingZip] = useState<boolean>(false);
 
   const [selectedItems, setSelectedItems] = useState<SelectedTemplateItem[]>([]);
+  const [sharedCustomerName, setSharedCustomerName] = useState("");
 
   // 用于预览 JSON 的状态与 Tab 切换状态
   const [jsonModalOpen, setJsonModalOpen] = useState<boolean>(false);
@@ -81,6 +82,7 @@ export default function BrochurePage() {
     setSelectedCompany(company);
     setSelectedFile(file);
     setSelectedItems([]);
+    setSharedCustomerName("");
   };
 
   const currentFolderData = templateGroups.find((g) => {
@@ -104,11 +106,27 @@ export default function BrochurePage() {
     const newItem: SelectedTemplateItem = {
       instanceId: `${fullPath}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       templateName: fullPath,
-      data: {},
+      data: /nilaiTambahan|sla/i.test(fullPath)
+        ? { customername: sharedCustomerName, customerName: sharedCustomerName }
+        : {},
       modelConfigs: [],
       modelCodes: [],
     };
     setSelectedItems((prev) => [...prev, newItem]);
+  };
+
+  const handleSharedCustomerNameChange = (value: string) => {
+    setSharedCustomerName(value);
+    setSelectedItems((prev) =>
+      prev.map((item) =>
+        /nilaiTambahan|sla/i.test(item.templateName)
+          ? {
+              ...item,
+              data: { ...item.data, customername: value, customerName: value },
+            }
+          : item,
+      ),
+    );
   };
 
   const handleRemoveItem = (instanceId: string) => {
@@ -157,9 +175,11 @@ export default function BrochurePage() {
     );
     return {
       customerName:
-        slaItem?.data["customername"] || slaItem?.data["customerName"] || "",
+        slaItem?.data["customername"] || slaItem?.data["customerName"] || sharedCustomerName,
       titleGanttChart: slaItem?.data["titleGanttChart"] || "",
       noSH: slaItem?.data["noSH"] || "",
+      startDate: slaItem?.data["startDate"] || "",
+      durationMonths: slaItem?.data["durationMonths"] || "12",
     };
   };
 
@@ -253,6 +273,8 @@ export default function BrochurePage() {
         customerName: arenaSla.customerName,
         titleGanttChart: arenaSla.titleGanttChart,
         noSH: arenaSla.noSH,
+        startDate: arenaSla.startDate,
+        durationMonths: arenaSla.durationMonths,
       };
     } else {
       zipPayload = {
@@ -347,6 +369,8 @@ export default function BrochurePage() {
           <ASNBrochureView
             templates={currentTemplates}
             selectedItems={selectedItems}
+            customerName={sharedCustomerName}
+            onCustomerNameChange={handleSharedCustomerNameChange}
             onAddItem={(tpl: string) => handleAddItem(getFolderPrefix(), tpl)}
             onRemoveItem={handleRemoveItem}
             onFieldChange={handleFieldChange}
@@ -376,6 +400,8 @@ export default function BrochurePage() {
           <ArenaCanonBrochureView
             templates={currentTemplates}
             selectedItems={selectedItems}
+            customerName={sharedCustomerName}
+            onCustomerNameChange={handleSharedCustomerNameChange}
             onAddItem={(tpl: string) => handleAddItem(getFolderPrefix(), tpl)}
             onRemoveItem={handleRemoveItem}
             onFieldChange={handleFieldChange}
@@ -396,7 +422,7 @@ export default function BrochurePage() {
     : selectedItems.length;
 
   return (
-    <div className="flex h-screen bg-slate-50 font-sans">
+    <div className="flex h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 font-sans">
       <Sidebar
         categories={COMPANY_CONFIG}
         selectedCompany={selectedCompany}
@@ -405,28 +431,28 @@ export default function BrochurePage() {
       />
 
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between shrink-0">
+        <header className="flex shrink-0 flex-col gap-4 border-b border-slate-200/80 bg-white/95 px-5 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-7">
           <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded">
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold tracking-wide text-indigo-700 ring-1 ring-inset ring-indigo-100">
                 {selectedCompany}
               </span>
-              <h1 className="text-xl font-bold text-slate-800 capitalize">
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                 {selectedFile}
               </h1>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="mt-1.5 text-xs text-slate-500">
               {isMyHijau
                 ? "Select printer models to generate merged MyHijau certificate package."
                 : "Select templates and fill in required data to generate PDF."}
             </p>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2">
             {/* 跳转 Model Management 页面按钮 */}
             <Link
               href="/brochure/model-management"
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-black text-sm font-medium rounded-lg shadow-sm transition-colors flex items-center space-x-1.5"
+              className="flex items-center rounded-xl bg-violet-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-violet-700"
             >
               <span>Model Management</span>
             </Link>
@@ -435,7 +461,7 @@ export default function BrochurePage() {
             <button
               onClick={handlePreviewJson}
               disabled={activeCount === 0}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-lg border border-slate-300 shadow-sm transition-colors disabled:opacity-50"
+              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-50"
             >
               Preview JSON Data
             </button>
@@ -444,14 +470,14 @@ export default function BrochurePage() {
             <button
               onClick={handleDownloadZip}
               disabled={downloadingZip || activeCount === 0}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-medium rounded-lg shadow-sm transition-colors flex items-center space-x-1.5"
+              className="flex items-center rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:bg-slate-300"
             >
               <span>{downloadingZip ? "Zipping..." : "Download All (.zip)"}</span>
             </button>
           </div>
         </header>
 
-        <section className="flex-1 overflow-y-auto p-8">
+        <section className="flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8">
           {renderCompanyView()}
         </section>
       </main>
