@@ -201,11 +201,24 @@ export default function TenderManagementPage() {
   const handleExportExcel = () => {
     try {
       showToast('Generating Excel report...', 'success');
+      // When the table is showing every loaded row, use the compact API call.
+      // Sending hundreds of IDs in the query string can exceed the reverse
+      // proxy URL limit and return HTTP 414.
+      if (filteredData.length === data.length) {
+        window.location.href = `${API}/export?filtered=false`;
+        return;
+      }
+
       const params = new URLSearchParams({ filtered: 'true' });
       filteredData.forEach(item => {
         if (item.id != null) params.append('ids', String(item.id));
       });
-      window.location.href = `${API}/export?${params.toString()}`;
+      const exportUrl = `${API}/export?${params.toString()}`;
+      if (exportUrl.length > 7000) {
+        showToast('This filtered result is too large for the current export URL. Please narrow the filters and try again.', 'error');
+        return;
+      }
+      window.location.href = exportUrl;
     } catch (error) {
       showToast('Export failed.', 'error');
     }
