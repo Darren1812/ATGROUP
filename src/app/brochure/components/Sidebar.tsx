@@ -33,7 +33,7 @@ export default function Sidebar({
   };
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-300 flex flex-col shrink-0">
+    <aside className="h-full min-h-0 w-64 shrink-0 bg-slate-900 text-slate-300 flex flex-col">
       <div className="p-4 border-b border-slate-800 font-bold text-white text-lg tracking-wide flex items-center space-x-2">
         <span>COMPANY LIST</span>
       </div>

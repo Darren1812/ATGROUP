@@ -422,7 +422,7 @@ export default function BrochurePage() {
     : selectedItems.length;
 
   return (
-    <div className="flex h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 font-sans">
+    <div className="flex h-[100dvh] min-h-0 overflow-hidden bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 font-sans">
       <Sidebar
         categories={COMPANY_CONFIG}
         selectedCompany={selectedCompany}
@@ -430,7 +430,7 @@ export default function BrochurePage() {
         onSelectFolder={handleSelectFolder}
       />
 
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex shrink-0 flex-col gap-4 border-b border-slate-200/80 bg-white/95 px-5 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-7">
           <div>
             <div className="flex items-center gap-2.5">
@@ -477,7 +477,7 @@ export default function BrochurePage() {
           </div>
         </header>
 
-        <section className="flex-1 overflow-y-auto p-4 sm:p-6 xl:p-8">
+        <section className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-4 sm:p-6 xl:p-8">
           {renderCompanyView()}
         </section>
       </main>
