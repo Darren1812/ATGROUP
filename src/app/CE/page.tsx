@@ -219,7 +219,11 @@ export default function Page() {
     e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
   ) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
+    const normalizedValue =
+      name === "serviceName" || name === "agencyName"
+        ? value.toUpperCase()
+        : value;
+    setFormData((previous) => ({ ...previous, [name]: normalizedValue }));
   };
 
   const handleContractValueBlur = () => {
@@ -324,14 +328,14 @@ const formatToMidnightISO = (dateStr?: string) => {
       // 2. 构造 Payload (键名首字母大写，与你的 C# DTO 一致)
       const payload = {
         Id: formData.id || 0,
-        ServiceName: formData.serviceName,
+        ServiceName: formData.serviceName.toUpperCase(),
         ContractValue: formData.contractValue,
         ContactOfficer: formData.contactOfficer, // 🔥 修复 Officer 映射
         ContractNumber: formData.contractNumber,
         ContractDuration: duration, // 🔥 修复 Duration 映射
         StartDate: formatToMidnightISO(formData.startDate),
         EndDate: formatToMidnightISO(formData.endDate),
-        AgencyName: formData.agencyName,
+        AgencyName: formData.agencyName.toUpperCase(),
         Company: `${baseCompany}${jurisdiction}`,
         PdfDocument: null,
       };
@@ -700,6 +704,8 @@ const response = await fetch(url, {
         const data: Contract[] = await res.json();
         const withProgress = data.map((c) => ({
           ...c,
+          serviceName: (c.serviceName ?? "").toUpperCase(),
+          agencyName: (c.agencyName ?? "").toUpperCase(),
           progress: calculateProgress(c.startDate, c.endDate),
         }));
 
