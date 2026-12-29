@@ -46,6 +46,15 @@ interface Contract {
   pdfDocument: null;
 }
 
+const splitCompanyValue = (company: string | null | undefined) => {
+  const value = company ?? "";
+  const match = value.match(/^(.*?)(\(state\)|\(federal\))$/i);
+  return {
+    base: match ? match[1] : value,
+    jurisdiction: match?.[2]?.toLowerCase() ?? "",
+  };
+};
+
 // --- InputField component (for single-line inputs) ---
 const InputField: React.FC<{
   name: keyof Contract;
@@ -138,6 +147,8 @@ const ProgressBar: React.FC<{ progress: string | number }> = ({ progress }) => {
 // --- Main Component ---
 export default function Page() {
   const addToast = useToast();
+  const startDatePickerRef = useRef<HTMLInputElement>(null);
+  const endDatePickerRef = useRef<HTMLInputElement>(null);
 
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [formData, setFormData] = useState<Contract>({
@@ -154,6 +165,17 @@ export default function Page() {
     progress: "0%",
     pdfDocument: null,
   });
+
+  const openDatePicker = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    const picker = input as HTMLInputElement & { showPicker?: () => void };
+    try {
+      if (picker.showPicker) picker.showPicker();
+      else picker.click();
+    } catch {
+      picker.click();
+    }
+  };
   const [showForm, setShowForm] = useState(false);
   const [editIndex, setEditIndex] = useState<number | null>(null);
 
@@ -296,6 +318,13 @@ const formatToMidnightISO = (dateStr?: string) => {
   return `${formattedYear}-${formattedMonth}-${formattedDay}T00:00:00`;
 };
   const handleSave = async () => {
+    const isEditing = editIndex !== null;
+
+    if (!isEditing && !formData.company.trim()) {
+      alert("Please select a company before saving.");
+      return;
+    }
+
     // 1. 验证日期是否存在
     if (!formData.startDate || !formData.endDate) {
       alert("Please select both Start Date and End Date.");
@@ -336,11 +365,10 @@ const formatToMidnightISO = (dateStr?: string) => {
         StartDate: formatToMidnightISO(formData.startDate),
         EndDate: formatToMidnightISO(formData.endDate),
         AgencyName: formData.agencyName.toUpperCase(),
-        Company: `${baseCompany}${jurisdiction}`,
+        Company: formData.company.trim(),
         PdfDocument: null,
       };
 
-      const isEditing = editIndex !== null;
       const url = isEditing ? `${API_URL}/${formData.id}` : API_URL;
       const method = isEditing ? "PUT" : "POST";
 
@@ -677,6 +705,7 @@ const response = await fetch(url, {
   const [jurisdiction, setJurisdiction] = useState("");
   const [selectedAgency, setSelectedAgency] = useState<string>("");
   const selectedCompany = baseCompany + jurisdiction; // 不需要再单独存 state
+  const formCompanyParts = splitCompanyValue(formData.company);
   const latestRequest = useRef(0);
 
   const fetchContracts = useCallback(
@@ -738,19 +767,27 @@ const response = await fetch(url, {
     setJurisdiction("");
   };
 
+  const handleFormCompanyChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextBaseCompany = e.target.value;
+    setFormData((previous) => {
+      const { jurisdiction: currentJurisdiction } = splitCompanyValue(previous.company);
+      return { ...previous, company: `${nextBaseCompany}${currentJurisdiction}` };
+    });
+  };
+
+  const handleFormJurisdictionChange = (nextJurisdiction: string) => {
+    setFormData((previous) => {
+      const { base } = splitCompanyValue(previous.company);
+      return { ...previous, company: `${base}${nextJurisdiction}` };
+    });
+  };
+
   // 公司 / 州属变化时重新加载（包含第一次进入页面，只会发 1 次请求）
   // Agency 不放进依赖：输入时不请求，按 Enter 或点 Filter 才套用
   useEffect(() => {
     fetchContracts(baseCompany + jurisdiction, selectedAgency, 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseCompany, jurisdiction]);
-  useEffect(() => {
-    setFormData((prev) => ({
-      ...prev,
-      company: baseCompany + jurisdiction, // "ASN", "ASN(state)", etc.
-    }));
-  }, [baseCompany, jurisdiction]);
-
 // 1. 转给 <input type="date" /> 使用 (需输出 YYYY-MM-DD)
 const convertToInputDate = (dateStr?: string) => {
   if (!dateStr || typeof dateStr !== 'string') return '';
@@ -1047,7 +1084,7 @@ const formatToSlashDate = (dateStr?: string) => {
                     startDate: prevData.startDate || "",
                     endDate: "",
                     agencyName: "",
-                    company: "",
+                    company: baseCompany ? `${baseCompany}${jurisdiction}` : "",
                     progress: "0%",
                     pdfDocument: null,
                   }));
@@ -1143,9 +1180,14 @@ const formatToSlashDate = (dateStr?: string) => {
     TARIKH TEMPOH KONTRAK MULA
   </label>
   <div className='relative flex items-center'>
-    <div className='absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400 z-10'>
+    <button
+      type='button'
+      aria-label='Choose contract start date'
+      onClick={() => openDatePicker(startDatePickerRef.current)}
+      className='absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 z-10 cursor-pointer hover:text-indigo-600'
+    >
       <Calendar size={20} />
-    </div>
+    </button>
     {/* 显示用 Input：通过 formatToSlashDate 格式化为 DD/MM/YYYY */}
     <input
       type='text'
@@ -1156,9 +1198,11 @@ const formatToSlashDate = (dateStr?: string) => {
       onChange={handleChange}
       className='w-full border border-gray-300 p-2 pl-10 pr-10 rounded-lg bg-white text-gray-800 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition duration-150 ease-in-out'
     />
-    {/* 隐藏的 Date Picker：点击右侧图标弹出原生选择框 */}
+    {/* 原生 Date Picker：由可见的日历按钮打开 */}
     <input
+      ref={startDatePickerRef}
       type='date'
+      aria-label='Choose contract start date'
       value={convertToInputDate(formData.startDate)}
       onChange={(e) => {
         const formattedDate = convertToDisplayDate(e.target.value);
@@ -1183,9 +1227,14 @@ const formatToSlashDate = (dateStr?: string) => {
     TARIKH TEMPOH KONTRAK TAMAT
   </label>
   <div className='relative flex items-center'>
-    <div className='absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400 z-10'>
+    <button
+      type='button'
+      aria-label='Choose contract end date'
+      onClick={() => openDatePicker(endDatePickerRef.current)}
+      className='absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400 z-10 cursor-pointer hover:text-indigo-600'
+    >
       <Calendar size={20} />
-    </div>
+    </button>
     {/* 显示用 Input：通过 formatToSlashDate 格式化为 DD/MM/YYYY */}
     <input
       type='text'
@@ -1196,9 +1245,11 @@ const formatToSlashDate = (dateStr?: string) => {
       onChange={handleChange}
       className='w-full border border-gray-300 p-2 pl-10 pr-10 rounded-lg bg-white text-gray-800 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition duration-150 ease-in-out'
     />
-    {/* 隐藏的 Date Picker：点击右侧图标弹出原生选择框 */}
+    {/* 原生 Date Picker：由可见的日历按钮打开 */}
     <input
+      ref={endDatePickerRef}
       type='date'
+      aria-label='Choose contract end date'
       value={convertToInputDate(formData.endDate)}
       onChange={(e) => {
         const formattedDate = convertToDisplayDate(e.target.value);
@@ -1250,8 +1301,8 @@ const formatToSlashDate = (dateStr?: string) => {
                     <Briefcase size={20} />
                   </div>
                   <select
-                    value={baseCompany}
-                    onChange={(e) => setBaseCompany(e.target.value)}
+                    value={formCompanyParts.base}
+                    onChange={handleFormCompanyChange}
                     className='w-full border border-gray-300 p-2 pl-10 rounded-lg bg-white text-gray-800 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition duration-150 ease-in-out'
                   >
                     <option value=''>-- Select Company --</option>
@@ -1277,8 +1328,8 @@ const formatToSlashDate = (dateStr?: string) => {
                         id='state-jurisdiction'
                         name='add_jurisdiction'
                         value='(state)'
-                        checked={jurisdiction === "(state)"}
-                        onChange={(e) => setJurisdiction(e.target.value)}
+                        checked={formCompanyParts.jurisdiction === "(state)"}
+                        onChange={() => handleFormJurisdictionChange("(state)")}
                         // Tailwind class for radio button styling
                         className='form-radio h-4 w-4 text-indigo-600 border-gray-300 focus:ring-indigo-500'
                       />
@@ -1297,8 +1348,8 @@ const formatToSlashDate = (dateStr?: string) => {
                         id='federal-jurisdiction'
                         name='add_jurisdiction'
                         value='(federal)'
-                        checked={jurisdiction === "(federal)"}
-                        onChange={(e) => setJurisdiction(e.target.value)}
+                        checked={formCompanyParts.jurisdiction === "(federal)"}
+                        onChange={() => handleFormJurisdictionChange("(federal)")}
                         // Tailwind class for radio button styling
                         className='form-radio h-4 w-4 text-indigo-600 border-gray-300 focus:ring-indigo-500'
                       />

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from "next/navigation";
 import { isNotParticipatedStatus, resultStatusLabel } from "@/app/lib/tenders/utils";
+import MoneyInput from "@/components/MoneyInput";
 const API = `${process.env.NEXT_PUBLIC_API_BASE_URL}/api/MdTable`;
 const PAGE_SIZE = 100;
 
@@ -633,8 +634,8 @@ const handleFormSubmit = async (e: React.FormEvent) => {
               </tr>
               <tr className="bg-slate-50 text-slate-700 text-[11px] uppercase">
                 <th className="px-4 py-3 font-semibold text-center min-w-[90px] border-b border-r border-slate-300 sticky left-[52px] z-30 bg-slate-50">Action</th>
+                <th className="px-4 py-3 font-semibold min-w-[220px] border-b border-slate-300 sticky left-[142px] z-30 bg-slate-50 shadow-[2px_0_4px_rgba(15,23,42,0.08)]">End User</th>
                 <th className="px-4 py-3 font-semibold min-w-[180px] border-b border-slate-200">Tender No.</th>
-                <th className="px-4 py-3 font-semibold min-w-[220px] border-b border-slate-200">End User</th>
                 <th className="px-4 py-3 font-semibold min-w-[120px] border-b border-slate-200">State</th>
                 <th className="px-4 py-3 font-semibold min-w-[120px] border-b border-slate-200">Area</th>
                 <th className="px-4 py-3 font-semibold min-w-[100px] border-b border-slate-200">Marketing</th>
@@ -700,8 +701,8 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                         </button>
                       </div>
                     </td>
+                    <td className="px-4 py-3 min-w-[220px] whitespace-normal break-words border-b border-slate-300 sticky left-[142px] z-10 bg-white group-hover:bg-slate-50 transition shadow-[2px_0_4px_rgba(15,23,42,0.08)]" title={item.endUser || ''}>{item.endUser || '-'}</td>
                     <td className="px-4 py-3 font-medium text-slate-900 break-all border-b border-slate-200">{item.tenderNo}</td>
-                    <td className="px-4 py-3 min-w-[220px] whitespace-normal break-words border-b border-slate-200" title={item.endUser || ''}>{item.endUser || '-'}</td>
                     <td className="px-4 py-3 border-b border-slate-200">{item.state || '-'}</td>
                     <td className="px-4 py-3 border-b border-slate-200">{item.area || '-'}</td>
                     <td className="px-4 py-3 border-b border-slate-200"><span className="px-2 py-0.5 rounded-full bg-slate-100 font-medium">{item.marketing || '-'}</span></td>
@@ -1022,7 +1023,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Budget (RM)</label>
-                  <input type="number" step="0.01" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.budget || ''} onChange={e => setFormRecord({...formRecord, budget: e.target.value ? parseFloat(e.target.value) : null})} />
+                  <MoneyInput className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.budget} onChange={budget => setFormRecord(previous => ({ ...previous, budget }))} />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-rose-600 mb-1">
@@ -1200,7 +1201,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Awarded Amount (RM)</label>
-                  <input type="number" step="0.01" className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.awardedAmount || ''} onChange={e => setFormRecord({...formRecord, awardedAmount: e.target.value ? parseFloat(e.target.value) : null})} />
+                  <MoneyInput className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" value={formRecord.awardedAmount} onChange={awardedAmount => setFormRecord(previous => ({ ...previous, awardedAmount }))} />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">Remark</label>
