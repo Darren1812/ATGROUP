@@ -120,6 +120,7 @@ export default function TenderManagementPage() {
   const [formRecord, setFormRecord] = useState<Partial<MdTableDto>>(initialFormState);
   const [closeOpportunityIds, setCloseOpportunityIds] = useState<number[]>([]);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // 🆕 自动补全相关的选项清单 (Existing Vendor 用)
   const [existingVendors, setExistingVendors] = useState<string[]>([]);
@@ -227,14 +228,15 @@ export default function TenderManagementPage() {
 
 const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!formRecord.tenderNo?.trim()) {
-      showToast('Tender No. is required.', 'error');
+      setFormError('Tender No. is required.');
       return;
     }
 
     // 💡 改为校验 expectedTenderOpenDate（同时将空字符串或未填项转为 null 传给后端）
     if (!formRecord.expectedTenderOpenDate) {
-      showToast('Expected Open Date is required.', 'error');
+      setFormError('Expected Open Date is required.');
       return;
     }
 
@@ -268,7 +270,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
       if (res.status === 409) {
         const errorText = await res.text();
-        showToast(errorText || 'Record already exists!', 'error');
+        setFormError(errorText || 'Record already exists!');
         return;
       }
 
@@ -306,7 +308,9 @@ const handleFormSubmit = async (e: React.FormEvent) => {
       setCloseOpportunityIds([]);
       fetchExistingVendors();
     } catch (error) {
-      showToast('Error saving data row.', 'error');
+      setFormError(error instanceof Error && error.message !== 'Failed to save record.'
+        ? error.message
+        : 'Error saving data row. Please try again.');
     }
   };
 
@@ -326,6 +330,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
   const openEditModal = (item: MdTableDto) => {
     setModalMode('edit');
+    setFormError(null);
     setCloseOpportunityIds([]);
     setFormRecord({
       ...item,
@@ -340,6 +345,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
   const openAddModal = () => {
     setModalMode('add');
+    setFormError(null);
     setCloseOpportunityIds([]);
     setFormRecord(initialFormState);
     setIsModalOpen(true);
@@ -464,7 +470,7 @@ const handleFormSubmit = async (e: React.FormEvent) => {
   return (
     <div className="h-screen bg-slate-50 p-6 text-slate-800 font-sans flex flex-col overflow-hidden"> 
       {toast && (
-        <div className={`fixed top-4 right-4 z-50 flex items-center space-x-2 px-4 py-3 rounded-lg shadow-lg text-white transition-all duration-300 ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'}`}>
+        <div className={`fixed top-4 right-4 z-[100] flex items-center space-x-2 px-4 py-3 rounded-lg shadow-lg text-white transition-all duration-300 ${toast.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'}`}>
           {toast.type === 'success' ? <CheckCircle size={18} /> : <AlertCircle size={18} />}
           <span className="text-sm font-medium">{toast.message}</span>
         </div>
@@ -778,6 +784,14 @@ const handleFormSubmit = async (e: React.FormEvent) => {
 
             <form onSubmit={handleFormSubmit}>
               <div className="p-6 grid grid-cols-1 sm:grid-cols-3 gap-4 max-h-[560px] overflow-y-auto">
+                {formError && (
+                  <div role="alert" className="sm:col-span-3 sticky top-0 z-10 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-sm">
+                    <span>{formError}</span>
+                    <button type="button" onClick={() => setFormError(null)} className="shrink-0 font-semibold text-rose-700 hover:text-rose-900" aria-label="Dismiss error">
+                      Dismiss
+                    </button>
+                  </div>
+                )}
 
                 {/* 1. Opportunity Details */}
                 <div className="sm:col-span-3 border-b border-slate-100 pb-1">

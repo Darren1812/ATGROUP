@@ -55,6 +55,42 @@ const splitCompanyValue = (company: string | null | undefined) => {
   };
 };
 
+interface MissingPdfNotice {
+  exportLabel: string;
+  message: string;
+  contractNames: string[];
+}
+
+const parseMissingPdfNames = (message: string): string[] | null => {
+  const marker = /no uploaded PDF:\s*/i.exec(message);
+  if (!marker) return null;
+
+  const rawNames = message
+    .slice(marker.index + marker[0].length)
+    .replace(/[\s}"'\]]+$/, "");
+  const names = rawNames
+    .split(/,\s*|\r?\n/)
+    .map((name) => name.trim().replace(/^['"]|['"]$/g, ""))
+    .filter(Boolean);
+
+  return names.length > 0 ? names : null;
+};
+
+const readResponseMessage = async (response: Response) => {
+  const body = await response.text();
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === "string") return parsed;
+    if (parsed && typeof parsed === "object" && "message" in parsed) {
+      const message = (parsed as { message?: unknown }).message;
+      if (typeof message === "string") return message;
+    }
+  } catch {
+    // Plain text responses are expected from the contract export endpoints.
+  }
+  return body;
+};
+
 // --- InputField component (for single-line inputs) ---
 const InputField: React.FC<{
   name: keyof Contract;
@@ -151,6 +187,7 @@ export default function Page() {
   const endDatePickerRef = useRef<HTMLInputElement>(null);
 
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [missingPdfNotice, setMissingPdfNotice] = useState<MissingPdfNotice | null>(null);
   const [formData, setFormData] = useState<Contract>({
     id: 0,
     serviceName: "",
@@ -467,6 +504,16 @@ const response = await fetch(url, {
       {content}
     </td>
   );
+
+  const showExportFailure = (exportLabel: string, message: string) => {
+    const contractNames = parseMissingPdfNames(message);
+    if (contractNames) {
+      setMissingPdfNotice({ exportLabel, message, contractNames });
+      return;
+    }
+    addToast(`${exportLabel}: ${message || "Please try again."}`, "error");
+  };
+
   const handleExportExcel = async () => {
     try {
       // Use the same filters that are currently active
@@ -484,7 +531,7 @@ const response = await fetch(url, {
       });
 
       if (!res.ok) {
-        addToast("❌ Failed to export Excel.", "error");
+        showExportFailure("Failed to export Excel", await readResponseMessage(res));
         return;
       }
 
@@ -522,15 +569,9 @@ const response = await fetch(url, {
         },
       });
 
-      // 2. Handle Errors (e.g., 404 Not Found from your API)
-      if (response.status === 404) {
-        const errorData = await response.json();
-        addToast(`Export failed: ${errorData.message}`);
-        return;
-      }
-
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        showExportFailure("Failed to export PDF", await readResponseMessage(response));
+        return;
       }
 
       // 3. Extract the Filename
@@ -645,8 +686,7 @@ const response = await fetch(url, {
       );
 
       if (!res.ok) {
-        const msg = await res.text();
-        addToast(`❌ Failed to export documents: ${msg}`);
+        showExportFailure("Failed to export documents", await readResponseMessage(res));
         return;
       }
 
@@ -674,8 +714,7 @@ const response = await fetch(url, {
     try {
       const res = await fetch(`${API_URL}/final-sst-pdf?company=${company}`);
       if (!res.ok) {
-        const msg = await res.text();
-        addToast(`❌ Failed to generate SST PDF: ${msg}`);
+        showExportFailure("Failed to generate Final SST", await readResponseMessage(res));
         return;
       }
 
@@ -1616,6 +1655,85 @@ const formatToSlashDate = (dateStr?: string) => {
           </div>
         )}
       </div>
+
+      {missingPdfNotice && (
+        <div className='fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4' role='presentation'>
+          <section
+            role='alertdialog'
+            aria-modal='true'
+            aria-labelledby='missing-pdf-title'
+            className='flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-2xl'
+          >
+            <header className='flex items-start justify-between gap-4 border-b border-amber-100 bg-amber-50 px-5 py-4'>
+              <div>
+                <h2 id='missing-pdf-title' className='text-lg font-bold text-amber-950'>Some contract PDFs are missing</h2>
+                <p className='mt-1 text-sm text-amber-900/80'>
+                  {missingPdfNotice.exportLabel} could not continue. Upload a PDF for each contract below, then export again.
+                </p>
+              </div>
+              <button
+                type='button'
+                onClick={() => setMissingPdfNotice(null)}
+                aria-label='Close missing PDF list'
+                className='rounded-lg p-2 text-amber-900/70 hover:bg-amber-100 hover:text-amber-950'
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            <div className='min-h-0 overflow-y-auto p-5'>
+              <p className='mb-3 text-sm font-semibold text-slate-700'>Contracts needing an uploaded PDF:</p>
+              <ul className='space-y-2'>
+                {missingPdfNotice.contractNames.map((name, index) => {
+                  const matchingContracts = contracts.filter(
+                    (contract) => contract.serviceName.trim().toLowerCase() === name.trim().toLowerCase(),
+                  );
+                  const matchedContract = matchingContracts.length === 1 ? matchingContracts[0] : null;
+
+                  return (
+                    <li key={`${name}-${index}`} className='flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5'>
+                      <span className='min-w-0 break-words text-sm font-medium text-slate-800'>{name}</span>
+                      {matchedContract ? (
+                        <button
+                          type='button'
+                          onClick={() => {
+                            setMissingPdfNotice(null);
+                            handleUpload(matchedContract.id);
+                          }}
+                          className='inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700'
+                        >
+                          <Upload size={14} />
+                          Upload PDF
+                        </button>
+                      ) : (
+                        <span className='shrink-0 text-right text-xs text-slate-500'>Use the document menu on its table row</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <p className='mt-4 text-xs leading-relaxed text-slate-500'>
+                If a contract is not on the current loaded page, find its row in the table and choose the document icon, then Upload PDF.
+              </p>
+              <details className='mt-4 rounded-lg border border-slate-200 px-3 py-2'>
+                <summary className='cursor-pointer text-xs font-semibold text-slate-600'>Show full export response</summary>
+                <pre className='mt-2 whitespace-pre-wrap break-words text-xs text-slate-500'>{missingPdfNotice.message}</pre>
+              </details>
+            </div>
+
+            <footer className='flex justify-end border-t border-slate-200 bg-white px-5 py-3'>
+              <button
+                type='button'
+                onClick={() => setMissingPdfNotice(null)}
+                className='rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700'
+              >
+                Close
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
