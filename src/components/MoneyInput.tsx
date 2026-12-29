@@ -10,7 +10,10 @@ interface MoneyInputProps {
 
 const formatMoney = (value: number | null | undefined) => {
   if (value == null || !Number.isFinite(value)) return "";
-  return new Intl.NumberFormat("en-MY", { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat("en-MY", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 };
 
 const parseMoney = (value: string): number | null => {
