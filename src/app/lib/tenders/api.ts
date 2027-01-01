@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { TenderRow } from "@/app/types/tender";
+import { canonicalTenderState } from "./utils";
 
 /**
  * Point this at your backend if the frontend isn't served from the same
@@ -13,7 +14,8 @@ const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 export async function fetchTenders(): Promise<TenderRow[]> {
   const res = await fetch(`${API_BASE}/api/MdTable`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to load tenders (HTTP ${res.status})`);
-  return (await res.json()) as TenderRow[];
+  const rows = (await res.json()) as TenderRow[];
+  return rows.map((row) => ({ ...row, state: canonicalTenderState(row.state) }));
 }
 
 export interface UseTenderDataResult {

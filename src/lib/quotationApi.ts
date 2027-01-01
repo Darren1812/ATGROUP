@@ -9,7 +9,14 @@ export type QuotationGenerateDto = {
   ref: string;
   date: string;
   salesPerson: string;
-  items: { inventoryId: number; qty: number; months: string }[];
+  items: {
+    inventoryId: number;
+    qty: number;
+    months: string;
+    remark: string;
+    depositType: "none" | "fixed500" | "twoMonth";
+    specialRateAfterDiscount: number | null;
+  }[];
 };
 
 export type QuotationExportDestination = "download" | "synology";

@@ -47,6 +47,41 @@ export const fmtMYR = (n: number | null | undefined): string =>
 export const varianceNum = (v: string | null): number | null =>
   v == null ? null : parseFloat(v.replace("%", ""));
 
+/** Return the fixed tender-template label for known Malaysian states and territories. */
+export const canonicalTenderState = (value: string | null): string | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+
+  const key = trimmed.replace(/[^\p{L}\p{N}]/gu, "").toUpperCase();
+  const canonical: Record<string, string> = {
+    JOHOR: "Johor",
+    KEDAH: "Kedah",
+    KELANTAN: "Kelantan",
+    MELAKA: "Melaka",
+    NEGERISEMBILAN: "Negeri Sembilan",
+    PAHANG: "Pahang",
+    PENANG: "Penang",
+    PULAUPINANG: "Penang",
+    PERAK: "Perak",
+    PERLIS: "Perlis",
+    SABAH: "Sabah",
+    SARAWAK: "Sarawak",
+    SELANGOR: "Selangor",
+    TERENGGANU: "Terengganu",
+    KUALALUMPUR: "W.P. Kuala Lumpur",
+    WPKUALALUMPUR: "W.P. Kuala Lumpur",
+    WILAYAHPERSEKUTUANKUALALUMPUR: "W.P. Kuala Lumpur",
+    LABUAN: "W.P. Labuan",
+    WPLABUAN: "W.P. Labuan",
+    WILAYAHPERSEKUTUANLABUAN: "W.P. Labuan",
+    PUTRAJAYA: "W.P. Putrajaya",
+    WPPUTRAJAYA: "W.P. Putrajaya",
+    WILAYAHPERSEKUTUANPUTRAJAYA: "W.P. Putrajaya",
+  };
+
+  return canonical[key] ?? trimmed;
+};
+
 /* ---------------------------- array helpers ---------------------------- */
 
 export const uniqStr = (arr: (string | null)[]): string[] =>

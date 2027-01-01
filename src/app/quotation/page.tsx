@@ -7,7 +7,20 @@ import { listInventory, QuotationInventory } from "@/lib/quotationInventoryApi";
 import { generateQuotation, getLastQuotationReference, previewQuotation, reserveQuotationReference, type QuotationGenerateDto } from "@/lib/quotationApi";
 import { useAuth } from "@/context/AuthContext";
 
-type QuotationLine = { inventoryId: number; qty: number; months: string };
+type QuotationLine = {
+  inventoryId: number;
+  qty: number;
+  months: string;
+  remark: string;
+  useRentalRateTemplate: boolean;
+  renewalMonths: string;
+  includeNormalPrice: boolean;
+  normalPrice: string;
+  includeSpecialRate: boolean;
+  specialRate: string;
+  includeTotalMonthlyRental: boolean;
+  depositType: "none" | "fixed500" | "twoMonth";
+};
 
 const fieldClass = "mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100";
 
@@ -20,6 +33,34 @@ function todayAsInputValue() {
 function money(value: number | null | undefined) {
   if (value == null) return "Price not set";
   return `RM ${value.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function monthlyRentalWithSst(specialRate: string) {
+  const rate = Number(specialRate);
+  if (!specialRate.trim() || !Number.isFinite(rate)) return null;
+  return Math.round((rate * 1.06 + Number.EPSILON) * 100) / 100;
+}
+
+function twoMonthDeposit(specialRate: string) {
+  const rate = Number(specialRate);
+  if (!specialRate.trim() || !Number.isFinite(rate) || rate < 0) return null;
+  return Math.round((rate * 2 + Number.EPSILON) * 100) / 100;
+}
+
+function buildLineRemark(line: QuotationLine, isRental: boolean) {
+  const rateLines: string[] = [];
+  if (isRental && line.useRentalRateTemplate) {
+    rateLines.push(`Yearly Renewal (${line.renewalMonths.trim()} months)`);
+    if (line.includeNormalPrice) rateLines.push(`- Normal Price : ${money(Number(line.normalPrice))}/month`);
+    if (line.includeSpecialRate) rateLines.push(`- Special Rate After Discount : ${money(Number(line.specialRate))}/month`);
+    if (line.includeTotalMonthlyRental) {
+      const totalWithSst = monthlyRentalWithSst(line.specialRate);
+      if (totalWithSst != null) rateLines.push(`- Total Monthly Rental (Inclusive of 6% SST) : ${money(totalWithSst)}/month`);
+    }
+  }
+  const templateRemark = rateLines.join("\n");
+  const customRemark = line.remark.trim();
+  return [templateRemark, customRemark].filter(Boolean).join("\n\n");
 }
 
 function getReferenceCompany(template: QuotationGenerateDto["template"]) {
@@ -58,6 +99,7 @@ export default function QuotationPage() {
   const [date, setDate] = useState(todayAsInputValue);
   const [salesPerson, setSalesPerson] = useState("");
   const [lines, setLines] = useState<QuotationLine[]>([]);
+  const [syncMonthsFromFirst, setSyncMonthsFromFirst] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [exporting, setExporting] = useState<"pdf" | "docx" | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -123,7 +165,11 @@ export default function QuotationPage() {
   const total = selectedItems.reduce((sum, line) => {
     const months = Number.parseInt(line.months, 10);
     const monthMultiplier = isRental && Number.isInteger(months) && months > 0 ? months : 1;
-    return sum + (line.item?.listPrice ?? 0) * line.qty * monthMultiplier;
+    const depositTotal = !isRental ? 0
+      : line.depositType === "fixed500" ? 500
+        : line.depositType === "twoMonth" ? twoMonthDeposit(line.specialRate) ?? 0
+          : 0;
+    return sum + (line.item?.listPrice ?? 0) * line.qty * monthMultiplier + depositTotal;
   }, 0);
 
   useEffect(() => {
@@ -145,7 +191,20 @@ export default function QuotationPage() {
   }, [template, date, referencePrefix]);
 
   function addItem(item: QuotationInventory) {
-    setLines((current) => [...current, { inventoryId: item.id, qty: 1, months: "-" }]);
+    setLines((current) => [...current, {
+      inventoryId: item.id,
+      qty: 1,
+      months: syncMonthsFromFirst && current.length > 0 ? current[0].months : "-",
+      remark: "",
+      useRentalRateTemplate: false,
+      renewalMonths: "12",
+      includeNormalPrice: false,
+      normalPrice: "",
+      includeSpecialRate: false,
+      specialRate: "",
+      includeTotalMonthlyRental: false,
+      depositType: "none",
+    }]);
     setError(null);
   }
 
@@ -154,11 +213,39 @@ export default function QuotationPage() {
   }
 
   function updateMonths(index: number, months: string) {
-    setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, months } : line));
+    setLines((current) => current.map((line, lineIndex) => {
+      if ((syncMonthsFromFirst && index === 0) || lineIndex === index) return { ...line, months };
+      return line;
+    }));
+  }
+
+  function updateRemark(index: number, remark: string) {
+    setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, remark } : line));
+  }
+
+  function updateRentalTemplate(index: number, values: Partial<Pick<QuotationLine,
+    "useRentalRateTemplate" | "renewalMonths" | "includeNormalPrice" | "normalPrice"
+    | "includeSpecialRate" | "specialRate" | "includeTotalMonthlyRental" | "depositType"
+  >>) {
+    setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...values } : line));
   }
 
   function normalizeMonths(index: number) {
-    setLines((current) => current.map((line, lineIndex) => lineIndex === index && !line.months.trim() ? { ...line, months: "-" } : line));
+    setLines((current) => {
+      if (syncMonthsFromFirst && index === 0) {
+        const normalizedFirstMonth = current[0]?.months.trim() || "-";
+        return current.map((line) => ({ ...line, months: normalizedFirstMonth }));
+      }
+      return current.map((line, lineIndex) => lineIndex === index && !line.months.trim() ? { ...line, months: "-" } : line);
+    });
+  }
+
+  function toggleMonthSync(enabled: boolean) {
+    setSyncMonthsFromFirst(enabled);
+    if (enabled && lines.length > 0) {
+      const firstMonth = lines[0].months;
+      setLines((current) => current.map((line) => ({ ...line, months: firstMonth })));
+    }
   }
 
   function removeLine(index: number) {
@@ -169,6 +256,10 @@ export default function QuotationPage() {
     if (getReferenceCompany(nextTemplate) !== getReferenceCompany(template)) {
       setReferenceSequence("");
       setManualReference("");
+    }
+    if (!nextTemplate.endsWith("RENT")) {
+      setSyncMonthsFromFirst(false);
+      setLines((current) => current.map((line) => ({ ...line, depositType: "none" })));
     }
     setTemplate(nextTemplate);
   }
@@ -184,6 +275,23 @@ export default function QuotationPage() {
       setError(referencePrefix === null ? "Enter the quotation reference." : "Enter the quotation sequence number.");
       return;
     }
+    const invalidRateTemplateIndex = isRental ? lines.findIndex((line) =>
+      line.useRentalRateTemplate
+      && !line.includeNormalPrice
+      && !line.includeSpecialRate
+      && !line.includeTotalMonthlyRental
+    ) : -1;
+    if (invalidRateTemplateIndex >= 0) {
+      setError(`Item ${invalidRateTemplateIndex + 1}: select at least one rental price line or turn off the rental template.`);
+      return;
+    }
+    const invalidDepositIndex = isRental ? lines.findIndex((line) =>
+      line.depositType === "twoMonth" && twoMonthDeposit(line.specialRate) == null
+    ) : -1;
+    if (invalidDepositIndex >= 0) {
+      setError(`Item ${invalidDepositIndex + 1}: enter a valid Special Rate After Discount for the two-month deposit.`);
+      return;
+    }
     const payload: QuotationGenerateDto = {
       template,
       customerName: customerName.trim(),
@@ -193,7 +301,14 @@ export default function QuotationPage() {
       ref: quotationReference,
       date,
       salesPerson: salesPerson.trim(),
-      items: lines.map((line) => ({ ...line, months: line.months.trim() || "-" })),
+      items: lines.map((line) => ({
+        inventoryId: line.inventoryId,
+        qty: line.qty,
+        months: line.months.trim() || "-",
+        remark: buildLineRemark(line, isRental),
+        depositType: isRental ? line.depositType : "none",
+        specialRateAfterDiscount: line.depositType === "twoMonth" ? Number(line.specialRate) : null,
+      })),
     };
 
     setPreviewing(true);
@@ -283,8 +398,7 @@ export default function QuotationPage() {
           </Link>
         </header>
 
-        <form onSubmit={handlePreview} className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.9fr)]">
-          <div className="space-y-6">
+        <form onSubmit={handlePreview} className="space-y-6">
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="mb-5 flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-50 text-orange-700"><FileText size={19} /></div>
@@ -294,9 +408,10 @@ export default function QuotationPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm font-medium text-slate-700">Template
-                  <select value={template} onChange={(e) => changeTemplate(e.target.value as QuotationGenerateDto["template"])} className={fieldClass}>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <label htmlFor="quotation-template" className="text-sm font-medium text-slate-700">Template</label>
+                  <select id="quotation-template" value={template} onChange={(e) => changeTemplate(e.target.value as QuotationGenerateDto["template"])} className={fieldClass}>
                     <optgroup label="ATP">
                       <option value="ATP_RENT">Rental</option>
                       <option value="ATP_PURCHASE">Purchase</option>
@@ -334,7 +449,7 @@ export default function QuotationPage() {
                       <option value="ATPLAN_SDN_PURCHASE">Purchase</option>
                     </optgroup>
                   </select>
-                </label>
+                </div>
                 <label className="text-sm font-medium text-slate-700">Quotation reference
                   {referencePrefix !== null ? (
                     <div className="mt-1.5 flex min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white transition focus-within:border-orange-400 focus-within:ring-4 focus-within:ring-orange-100">
@@ -353,7 +468,7 @@ export default function QuotationPage() {
                 <label className="text-sm font-medium text-slate-700">Quotation date
                   <input required type="date" value={date} onChange={(e) => setDate(e.target.value)} className={fieldClass} />
                 </label>
-                <label className="text-sm font-medium text-slate-700 sm:col-span-2">Address
+                <label className="text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-2">Address
                   <textarea required rows={3} value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Enter the customer's billing address" className={fieldClass} />
                 </label>
                 <label className="text-sm font-medium text-slate-700">Attention
@@ -362,7 +477,7 @@ export default function QuotationPage() {
                 <label className="text-sm font-medium text-slate-700">Telephone
                   <input value={tel} onChange={(e) => setTel(e.target.value)} placeholder="Phone number (optional)" className={fieldClass} />
                 </label>
-                <label className="text-sm font-medium text-slate-700 sm:col-span-2">Salesperson
+                <label className="text-sm font-medium text-slate-700 sm:col-span-2 lg:col-span-1">Salesperson
                   <select required value={salesPerson} onChange={(e) => setSalesPerson(e.target.value)} className={fieldClass}>
                     <option value="" disabled>Select a salesperson</option>
                     {[
@@ -386,6 +501,7 @@ export default function QuotationPage() {
               </div>
             </section>
 
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
             <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 p-5 sm:p-6">
                 <h2 className="font-semibold text-slate-900">Products and quantities</h2>
@@ -414,20 +530,30 @@ export default function QuotationPage() {
                 {!inventoryLoading && !inventoryError && !productSearch && inventory.length > filteredInventory.length && <p className="border-t border-slate-100 px-5 py-3 text-center text-xs text-slate-400">Showing the first 80 products. Search to find more.</p>}
               </div>
             </section>
-          </div>
 
-          <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:sticky xl:top-6">
+          <aside className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="border-b border-slate-100 p-5 sm:p-6">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="font-semibold text-slate-900">Selected products</h2>
                   <p className="mt-1 text-sm text-slate-500">{lines.length} {lines.length === 1 ? "line" : "lines"} in this quotation</p>
+                  {isRental && (
+                    <label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={syncMonthsFromFirst}
+                        onChange={(event) => toggleMonthSync(event.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500"
+                      />
+                      Sync months from the first item
+                    </label>
+                  )}
                 </div>
                 <span className="rounded-full bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-700">{template.endsWith("RENT") ? "Rental" : "Purchase"}</span>
               </div>
             </div>
 
-            <div className="max-h-[520px] min-h-36 divide-y divide-slate-100 overflow-y-auto">
+            <div className="min-h-36 divide-y divide-slate-100">
               {selectedItems.map((line, index) => (
                 <div key={`${line.inventoryId}-${index}`} className="p-4 sm:px-5">
                   <div className="flex items-start justify-between gap-3">
@@ -443,11 +569,135 @@ export default function QuotationPage() {
                         <input type="number" min={1} max={1000000} value={line.qty} onChange={(e) => updateQty(index, Math.max(1, Number(e.target.value) || 1))} className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100" />
                       </label>
                       {isRental && <label className="flex items-center gap-2 text-xs font-medium text-slate-500">{isAsn ? "Month" : "Months"}
-                        <input type="text" inputMode="numeric" maxLength={4} placeholder="-" value={line.months} onChange={(e) => { const value = e.target.value.trim(); if (value === "" || value === "-" || (/^\d{1,4}$/.test(value) && Number(value) <= 1200)) updateMonths(index, value); }} onBlur={() => normalizeMonths(index)} className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100" />
+                        <input type="text" inputMode="numeric" maxLength={4} placeholder="-" value={line.months} disabled={syncMonthsFromFirst && index !== 0} onChange={(e) => { const value = e.target.value.trim(); if (value === "" || value === "-" || (/^\d{1,4}$/.test(value) && Number(value) <= 1200)) updateMonths(index, value); }} onBlur={() => normalizeMonths(index)} className="w-20 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" />
                       </label>}
                     </div>
                     {(() => { const months = Number.parseInt(line.months, 10); const multiplier = isRental && Number.isInteger(months) && months > 0 ? months : 1; return <span className="text-sm font-semibold tabular-nums text-slate-800">{money(line.item?.listPrice == null ? null : line.item.listPrice * line.qty * multiplier)}</span>; })()}
                   </div>
+                  {isRental && (
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={line.useRentalRateTemplate}
+                          onChange={(event) => updateRentalTemplate(index, { useRentalRateTemplate: event.target.checked })}
+                          className="h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500"
+                        />
+                        Use rental pricing template
+                      </label>
+                      {line.useRentalRateTemplate && (
+                        <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
+                          <label className="block text-xs font-semibold text-slate-600">
+                            Yearly Renewal
+                            <span className="mt-1.5 flex items-center gap-2 font-normal">
+                              <input
+                                type="number"
+                                min={1}
+                                max={1200}
+                                step={1}
+                                required
+                                value={line.renewalMonths}
+                                onChange={(event) => updateRentalTemplate(index, { renewalMonths: event.target.value })}
+                                className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
+                              />
+                              <span>months</span>
+                            </span>
+                          </label>
+
+                          <div className="space-y-2">
+                            <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" checked={line.includeNormalPrice} onChange={(event) => updateRentalTemplate(index, { includeNormalPrice: event.target.checked })} className="h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500" />
+                                Normal Price
+                              </label>
+                              <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                                <span>RM</span>
+                                <input type="number" min={0} step="0.01" required={line.includeNormalPrice} disabled={!line.includeNormalPrice} value={line.normalPrice} onChange={(event) => updateRentalTemplate(index, { normalPrice: event.target.value })} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100 disabled:bg-slate-50 disabled:text-slate-400" />
+                                <span>/month</span>
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" checked={line.includeSpecialRate} onChange={(event) => updateRentalTemplate(index, { includeSpecialRate: event.target.checked, ...(event.target.checked ? {} : { includeTotalMonthlyRental: false }) })} className="h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500" />
+                                Special Rate After Discount
+                              </label>
+                              <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                                <span>RM</span>
+                                <input type="number" min={0} step="0.01" required={line.includeSpecialRate} disabled={!line.includeSpecialRate} value={line.specialRate} onChange={(event) => updateRentalTemplate(index, { specialRate: event.target.value })} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100 disabled:bg-slate-50 disabled:text-slate-400" />
+                                <span>/month</span>
+                              </div>
+                            </div>
+
+                            <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+                              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                                <input type="checkbox" checked={line.includeTotalMonthlyRental} disabled={!line.includeSpecialRate} onChange={(event) => updateRentalTemplate(index, { includeTotalMonthlyRental: event.target.checked })} className="h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500 disabled:cursor-not-allowed disabled:opacity-50" />
+                                Total Monthly Rental (Inclusive of 6% SST)
+                              </label>
+                              <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                                <span>RM</span>
+                                <input type="text" readOnly disabled={!line.includeTotalMonthlyRental} value={line.includeTotalMonthlyRental ? (monthlyRentalWithSst(line.specialRate)?.toFixed(2) ?? "") : ""} aria-label="Calculated total monthly rental including 6% SST" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-700 outline-none disabled:text-slate-400" />
+                                <span>/month</span>
+                              </div>
+                              {line.includeTotalMonthlyRental && <p className="mt-1.5 text-[11px] text-slate-400">Calculated from Special Rate After Discount + 6% SST.</p>}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                      <div className="mt-3 space-y-2 border-t border-slate-200 pt-3">
+                        <p className="text-xs font-semibold text-slate-700">Deposit</p>
+                        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={line.depositType === "fixed500"}
+                            onChange={(event) => updateRentalTemplate(index, { depositType: event.target.checked ? "fixed500" : "none" })}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500"
+                          />
+                          <span><span className="font-medium">Deposit: RM500.00 (Refundable)</span><span className="mt-0.5 block text-slate-400">Adds a separate DEPOSIT row to the quotation.</span></span>
+                        </label>
+                        <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={line.depositType === "twoMonth"}
+                            onChange={(event) => updateRentalTemplate(index, event.target.checked
+                              ? { depositType: "twoMonth" }
+                              : { depositType: "none" })}
+                            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-orange-600 focus:ring-orange-500"
+                          />
+                          <span>
+                            <span className="font-medium">2 Months Refundable Rental Deposit</span>
+                            <span className="mt-0.5 block text-slate-500">{twoMonthDeposit(line.specialRate) == null ? "Enter Special Rate After Discount to calculate." : `${money(twoMonthDeposit(line.specialRate))} (No 6% SST)`}</span>
+                            <span className="mt-0.5 block text-slate-400">Uses Special Rate After Discount × 2; unit price is the monthly rate and quantity is 2.</span>
+                          </span>
+                        </label>
+                        {line.depositType === "twoMonth" && (!line.useRentalRateTemplate || !line.includeSpecialRate) && (
+                          <label className="block text-xs font-medium text-slate-600">
+                            Special Rate After Discount (RM/month)
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              required
+                              value={line.specialRate}
+                              onChange={(event) => updateRentalTemplate(index, { specialRate: event.target.value })}
+                              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm text-slate-800 outline-none focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <label className="mt-3 block text-xs font-medium text-slate-500">
+                    Additional remark (optional)
+                    <textarea
+                      rows={2}
+                      maxLength={1000}
+                      value={line.remark}
+                      onChange={(event) => updateRemark(index, event.target.value)}
+                      placeholder="Enter the remark text. Line breaks will be kept in the quotation."
+                      className="mt-1.5 w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
+                    />
+                  </label>
                 </div>
               ))}
               {selectedItems.length === 0 && <div className="flex min-h-36 flex-col items-center justify-center px-6 text-center"><PackagePlus size={22} className="text-slate-300" /><p className="mt-3 text-sm font-medium text-slate-600">Your quotation is empty</p><p className="mt-1 text-xs text-slate-400">Add products from the inventory list.</p></div>}
@@ -465,6 +715,7 @@ export default function QuotationPage() {
               </button>
             </div>
           </aside>
+          </div>
         </form>
       </div>
       {previewUrl && previewPayload && (
